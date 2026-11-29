@@ -14,6 +14,7 @@ export type ElementId =
   | 'R' // Stein
   | 'M' // Mauer
   | 'Z' // Zaun
+  | 'Y' // Tor (im Zaun: Findus kommt durch, Tiere nur, wenn er sie hindurchtreibt)
   | 'H' // Haus
   | 'A' // Stall
   | 'L' // Laterne
@@ -44,6 +45,7 @@ export const ELEMENTS: ElementDef[] = [
   { id: 'R', name: 'Stein', solid: true, group: 'natur' },
   { id: 'M', name: 'Mauer', solid: true, group: 'bauen' },
   { id: 'Z', name: 'Zaun', solid: true, group: 'bauen' },
+  { id: 'Y', name: 'Tor', solid: false, group: 'bauen' },
   { id: 'H', name: 'Haus', solid: true, group: 'bauen' },
   { id: 'A', name: 'Stall', solid: true, group: 'bauen' },
   { id: 'L', name: 'Laterne', solid: true, group: 'dorf' },
@@ -70,6 +72,13 @@ export const TURNABLE: ElementId[] = ['H', 'A', 'K', 'E', 'N'];
 
 /** Mauern und Zäune verbinden sich mit Nachbarn derselben Art */
 export const CONNECTS: Partial<Record<ElementId, ElementId[]>> = {
-  M: ['M', 'H', 'A'],
-  Z: ['Z', 'M'],
+  Z: ['Z', 'M', 'Y'],
+  M: ['M', 'H', 'A', 'Y'],
+  Y: ['Z', 'M', 'Y'],
 };
+
+/** Ein Tor liegt waagrecht, wenn links oder rechts Zaun oder Mauer ist, sonst senkrecht */
+export function gateAcross(at: (x: number, y: number) => string, x: number, y: number): boolean {
+  const side = (c: string) => c === 'Z' || c === 'M' || c === 'Y';
+  return side(at(x - 1, y)) || side(at(x + 1, y)) || !(side(at(x, y - 1)) || side(at(x, y + 1)));
+}

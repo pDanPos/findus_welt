@@ -11,14 +11,20 @@ Funkis Welten, bei dem Findus Knochen ausgräbt. Die Rätsel werden Schritt für
   Beispielwelt „Findus’ Dorf“.
 - **2D-Bauplatz:** Bausteine antippen und auf das Raster malen (auch mit dem Finger ziehen). 20 Bausteine:
   Wiese, Weg, Wasser, Baum, Tanne, Busch, Blumen, Pilze, Stein, Mauer, Zaun, Haus, Stall, Laterne, Brunnen,
-  Bank, Heuballen sowie die Tiere Kuh, Schaf und Huhn. Mauern und Zäune verbinden sich mit ihren Nachbarn.
+  Bank, Heuballen, Tor sowie die Tiere Kuh, Schaf und Huhn. Mauern und Zäune verbinden sich mit ihren Nachbarn.
   Mit dem Findus-Baustein stellt man den Startplatz um. Rückgängig, Alles wegräumen, Name der Welt.
 - **Drehen:** Haus, Stall, Bank, Heuballen und Brunnen lassen sich drehen. Der Knopf oben neben dem Namen
   dreht den gewählten Baustein, bevor man ihn setzt; mit dem Werkzeug „Drehen“ tippt man schon gesetzte
   Gegenstände an. So stehen sie in 3D genau so wie auf dem Bauplatz.
 - **Tiere:** Kühe, Schafe und Hühner laufen in 3D frei herum, grasen und picken. In einem geschlossenen
   Gehege (Zaun oder Mauer rundherum) bleiben sie drin. Ist das Gehege offen oder stehen sie draußen,
-  laufen sie durch die ganze Welt.
+  laufen sie durch die ganze Welt. Kommt Findus Schafen oder Hühnern zu nahe oder bellt er, laufen sie
+  weg (die Kuh muht nur). So kann Findus sie durch ein **Tor** im Zaun in ein Gehege treiben.
+- **Tageszeit und Wetter:** Zwei Knöpfe oben rechts schalten Tag, Abend und Nacht sowie Sonne, Regen und
+  Schnee um. Nachts leuchten Laternen und Fenster, Sterne und Mond kommen raus, die Hühner schlafen.
+  Bei Regen gibt es Pfützen (Findus platscht hinein), Schnee bleibt eine Weile liegen.
+- **Knochen:** Nach jedem gelösten Rätsel buddelt Findus seinen Knochen an Ort und Stelle ein.
+  Die Knochen bleiben in der Welt liegen.
 - **3D-Rundgang** (three.js): Findus mit schwarzem Fell, weißer Blesse, Brust und Pfoten, braunen Abzeichen,
   rotem Halsband und geringelter Rute. Er läuft, wedelt und hüpft beim „Wuff!“. Die Kamera folgt von hinten.
   **Steuerung am unteren Rand:** ein Joystick (Kreis mit großem Punkt). Den Punkt in eine Richtung ziehen,

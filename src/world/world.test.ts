@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocked, createWorld, moveStart, pickSpawn, place, reachable, rotate, sampleWorld, sanitize, slide, turnAt } from './world';
+import { blocked, buryBone, MAX_BONES, createWorld, moveStart, pickSpawn, place, reachable, rotate, sampleWorld, sanitize, slide, turnAt } from './world';
 import { spawnAnimals } from './animals';
 import { ELEMENTS } from './elements';
 
@@ -28,6 +28,18 @@ describe('Welt bauen', () => {
 
   it('jeder Baustein hat ein eigenes Zeichen', () => {
     expect(new Set(ELEMENTS.map((e) => e.id)).size).toBe(ELEMENTS.length);
+  });
+});
+
+describe('Knochen', () => {
+  it('werden vergraben, gespeichert und begrenzt', () => {
+    const w = createWorld('Garten');
+    buryBone(w, { x: 3.456, y: 2.5 });
+    expect(w.bones).toEqual([[3.46, 2.5]]);
+    for (let k = 0; k < MAX_BONES + 5; k++) buryBone(w, { x: k % 10, y: 1 });
+    expect(w.bones!.length).toBe(MAX_BONES);
+    const back = sanitize(JSON.parse(JSON.stringify({ ...w, bones: [...w.bones!, ['x', 1], 5] })));
+    expect(back?.bones?.length).toBe(MAX_BONES);
   });
 });
 

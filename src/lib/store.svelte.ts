@@ -1,4 +1,5 @@
 import { sampleWorld, sanitize, type WorldMap } from '../world/world';
+import type { DayTime, Weather } from '../three/atmosphere';
 
 /** Alles, was Findus Welt sich merkt (im Browser, localStorage) */
 interface Saved {
@@ -10,6 +11,9 @@ interface Saved {
   voice: boolean;
   /** Wie viele Rätsel insgesamt gelöst wurden, auch Wiederholungen nach allen 34 */
   total: number;
+  /** Tageszeit und Wetter beim Rundgang */
+  time: DayTime;
+  weather: Weather;
 }
 
 const KEY = 'findus-welt.v1';
@@ -26,9 +30,11 @@ function load(): Saved {
       total: Number.isFinite(data?.total) ? Math.max(data.total, Object.keys(stars).length) : Object.keys(stars).length,
       last: typeof data?.last === 'string' ? data.last : undefined,
       voice: data?.voice !== false,
+      time: ['tag', 'abend', 'nacht'].includes(data?.time) ? data.time : 'tag',
+      weather: ['sonne', 'regen', 'schnee'].includes(data?.weather) ? data.weather : 'sonne',
     };
   } catch {
-    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0 };
+    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0, time: 'tag', weather: 'sonne' };
   }
 }
 
