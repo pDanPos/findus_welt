@@ -11,6 +11,7 @@ import type { AnimalKind } from '../world/elements';
 import { sound } from '../lib/sound';
 import { Atmosphere, type DayTime, type Weather } from './atmosphere';
 import { createBone } from './bones';
+import { createFunki, createSpark } from './friends';
 import { pushOut } from '../world/collision';
 import { createAnimal, type AnimalModel } from './animals';
 
@@ -80,6 +81,13 @@ export class WalkScene {
   private busy = 0;
   private wet = false;
   private splashes: { m: THREE.Mesh; t: number }[] = [];
+  /** Bauern in der Welt (drehen sich zu Findus und winken) */
+  private farmers: { g: THREE.Object3D; x: number; y: number; arms: THREE.Object3D[]; wave: number }[] = [];
+  private funkis: { model: ReturnType<typeof createFunki>; home: Pos; x: number; y: number; h: number; happy: number }[] = [];
+  private sparks: { g: THREE.Group; x: number; y: number }[] = [];
+  private churches: Pos[] = [];
+  private bellAt = -99;
+  private tile = '';
   input: Stick = { x: 0, y: 0 };
 
   constructor(
@@ -90,6 +98,12 @@ export class WalkScene {
     /** Ein Tier wurde in ein Gehege getrieben (true) oder ist herausgelaufen (false) */
     private onHerd?: (kind: AnimalKind, penned: boolean) => void,
     sky: { time: DayTime; weather: Weather } = { time: 'tag', weather: 'sonne' },
+    private hooks: {
+      /** Findus betritt ein neues Feld */
+      onTile?: (x: number, y: number, cell: string) => void;
+      /** Ein Licht von Funki eingesammelt; `left` = wie viele noch fehlen */
+      onSpark?: (left: number) => void;
+    } = {},
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -100,6 +114,7 @@ export class WalkScene {
     this.camYaw = this.heading;
 
     this.buildWorld();
+    this.findFriends();
     (world.bones ?? []).forEach(([x, y], k) => this.scene.add(createBone(x, y, k)));
     this.atmo = new Atmosphere(this.scene, this.hemi, this.sun, world);
     this.atmo.time = sky.time;
@@ -222,6 +237,112 @@ export class WalkScene {
         o.traverse((m) => {
           if (m.userData.water) this.water.push(m as THREE.Mesh);
         });
+      }
+    }
+  }
+
+  private findFriends() {
+    this.scene.traverse((o) => {
+      if (o.userData.npc === 'S') {
+        const arms: THREE.Object3D[] = [];
+        o.traverse((m) => m.userData.arm && arms.push(m));
+        this.farmers.push({ g: o, x: o.position.x / S, y: o.position.z / S, arms, wave: 0 });
+      }
+      if (o.userData.church) this.churches.push({ x: o.position.x / S, y: o.position.z / S });
+    });
+    this.world.rows.forEach((r, y) =>
+      [...r].forEach((c, x) => {
+        if (c !== 'f') return;
+        const model = createFunki();
+        this.scene.add(model.root);
+        this.funkis.push({ model, home: { x: x + 0.5, y: y + 0.5 }, x: x + 0.5, y: y + 0.5, h: 1.3, happy: 0 });
+      }),
+    );
+  }
+
+  /** Steht Findus bei einem Freund? 'S' = Bauer, 'f' = Funki */
+  friendNear(): 'S' | 'f' | null {
+    if (this.paused) return null;
+    if (this.farmers.some((f) => this.dist(f) < 1.4)) return 'S';
+    if (this.funkis.some((f) => this.dist(f) < 1.4)) return 'f';
+    return null;
+  }
+
+  /** Der Bauer winkt bzw. Funki dreht sich vor Freude */
+  cheer(who: 'S' | 'f') {
+    if (who === 'S') for (const f of this.farmers) f.wave = 2.2;
+    else for (const f of this.funkis) f.happy = 1.6;
+  }
+
+  /** Funki hat Lichter verloren: n Funken in der Welt verteilen. Funki fliegt Findus hinterher. */
+  startSparks(n = 3): number {
+    for (const s of this.sparks) this.scene.remove(s.g);
+    this.sparks = [];
+    for (let k = 0; k < n; k++) {
+      const tile = pickSpawn(this.world, this.pos, [...this.sparks, ...this.markers.map((m) => m.tile)].map((p) => ({ x: Math.floor(p.x), y: Math.floor(p.y) })), Math.random);
+      if (!tile) break;
+      const g = createSpark();
+      g.position.set((tile.x + 0.5) * S, 0, (tile.y + 0.5) * S);
+      this.scene.add(g);
+      this.sparks.push({ g, x: tile.x + 0.5, y: tile.y + 0.5 });
+    }
+    return this.sparks.length;
+  }
+
+  /** Richtung zum nächsten Funken (wie beim „?“) */
+  nearestSpark(): { angle: number; dist: number } | null {
+    return this.nearestOf(this.sparks.map((s) => ({ x: s.x, y: s.y })));
+  }
+
+  private updateFriends(dt: number) {
+    for (const f of this.farmers) {
+      const d = this.dist(f);
+      if (d < 3.5) {
+        const want = Math.atan2(this.pos.x - f.x, this.pos.y - f.y);
+        f.g.rotation.y += angleDiff(f.g.rotation.y, want) * Math.min(1, dt * 3);
+      }
+      f.wave = Math.max(0, f.wave - dt);
+      for (const arm of f.arms) {
+        const s = arm.userData.arm as number;
+        arm.rotation.z = s > 0 && f.wave > 0 ? 2.6 + Math.sin(f.wave * 12) * 0.35 : s * 0.12;
+      }
+    }
+    for (const f of this.funkis) {
+      // Mit offenen Lichtern fliegt Funki neben Findus her, sonst schwebt er zu Hause
+      const follow = this.sparks.length > 0;
+      const target = follow ? { x: this.pos.x + Math.sin(this.heading + 2.2) * 0.9, y: this.pos.y + Math.cos(this.heading + 2.2) * 0.9 } : f.home;
+      const k = Math.min(1, dt * (follow ? 2 : 0.8));
+      f.x += (target.x - f.x) * k;
+      f.y += (target.y - f.y) * k;
+      f.happy = Math.max(0, f.happy - dt);
+      f.model.root.position.set(f.x * S, f.h, f.y * S);
+      const look = Math.atan2(this.pos.x - f.x, this.pos.y - f.y);
+      f.model.root.rotation.y += angleDiff(f.model.root.rotation.y, look) * Math.min(1, dt * 4);
+      f.model.update(dt, f.happy > 0 ? 1 : 0);
+    }
+    for (const s of this.sparks) {
+      s.g.children[0].rotation.y += dt * 2;
+      s.g.children[0].position.y = 0.9 + Math.sin(this.time * 3 + s.x) * 0.12;
+    }
+    if (!this.paused) {
+      const got = this.sparks.find((s) => this.dist(s) < 0.6);
+      if (got) {
+        this.scene.remove(got.g);
+        this.sparks = this.sparks.filter((s) => s !== got);
+        sound.spark();
+        this.hooks.onSpark?.(this.sparks.length);
+        if (!this.sparks.length) for (const f of this.funkis) f.happy = 2;
+      }
+      // Kirchenglocke läutet, wenn Findus vorbeikommt
+      if (this.churches.some((c) => this.dist(c) < 2.2) && this.time - this.bellAt > 20) {
+        this.bellAt = this.time;
+        sound.bell();
+      }
+      const tx = Math.floor(this.pos.x);
+      const ty = Math.floor(this.pos.y);
+      if (`${tx},${ty}` !== this.tile) {
+        this.tile = `${tx},${ty}`;
+        this.hooks.onTile?.(tx, ty, cell(this.world, tx, ty));
       }
     }
   }
@@ -387,6 +508,7 @@ export class WalkScene {
       }
     }
     this.splashes = this.splashes.filter((sp) => sp.t < 0.6);
+    this.updateFriends(dt);
     this.atmo.update(dt, this.findus.root.position);
 
     const target = this.cameraTarget();
@@ -412,8 +534,10 @@ export class WalkScene {
     this.clock.update();
   }
 
-  bark() {
+  /** Findus bellt. Gibt zurück, welche Tierarten in der Nähe waren. */
+  bark(): AnimalKind[] {
     this.findus.jump();
+    for (const f of this.funkis) if (this.dist(f) < 3) f.happy = 1;
     if (this.atmo.puddleAt(this.pos.x, this.pos.y)) setTimeout(() => this.splash(), 450);
     // Tiere in der Nähe erschrecken: jedes Tier sagt einmal etwas
     const said = new Set<AnimalKind>();
@@ -423,6 +547,7 @@ export class WalkScene {
       const delay = 250 + said.size * 220;
       setTimeout(() => sound.animal(a.kind), delay);
     }
+    return [...said];
   }
 
   private dist(a: Pos) {
@@ -469,10 +594,14 @@ export class WalkScene {
 
   /** Richtung zum nächsten „?“, relativ zur Kamera (0 = geradeaus, positiv = links), und Abstand in Feldern */
   nearestQuestion(): { angle: number; dist: number } | null {
+    return this.nearestOf(this.markers.map((m) => ({ x: m.tile.x + 0.5, y: m.tile.y + 0.5 })));
+  }
+
+  private nearestOf(list: Pos[]): { angle: number; dist: number } | null {
     let best: { angle: number; dist: number } | null = null;
-    for (const m of this.markers) {
-      const dx = m.tile.x + 0.5 - this.pos.x;
-      const dy = m.tile.y + 0.5 - this.pos.y;
+    for (const m of list) {
+      const dx = m.x - this.pos.x;
+      const dy = m.y - this.pos.y;
       const dist = Math.hypot(dx, dy);
       if (best && dist >= best.dist) continue;
       let angle = Math.atan2(dx, dy) - this.camYaw;

@@ -1,5 +1,5 @@
 import { pushOut } from './collision';
-import { isAnimal, isSolid, type AnimalKind } from './elements';
+import { isAnimal, isSolid, isWater, type AnimalKind } from './elements';
 import { cell, reachable, turnAt, type Pos, type WorldMap } from './world';
 
 /**
@@ -13,11 +13,52 @@ export const SPEC: Record<AnimalKind, { speed: number; radius: number; pause: [n
   C: { speed: 0.45, radius: 0.3, pause: [2, 6], range: 4, shy: 0, run: 0 },
   O: { speed: 0.55, radius: 0.24, pause: [1.5, 5], range: 4, shy: 1.7, run: 1.9 },
   J: { speed: 0.9, radius: 0.12, pause: [0.4, 2], range: 3, shy: 1.4, run: 2.6 },
+  X: { speed: 0.5, radius: 0.14, pause: [1, 4], range: 3, shy: 1.6, run: 1.3 },
 };
 
 /** Weidegebiet: alles, was das Tier erreicht, ohne durch ein Tor zu gehen */
-export function pastureFrom(w: WorldMap, x: number, y: number): Set<string> {
+export function pastureFrom(w: WorldMap, x: number, y: number, kind?: AnimalKind): Set<string> {
+  if (kind === 'X') return pond(w, Math.floor(x), Math.floor(y));
   return reachable(w, { x: Math.floor(x), y: Math.floor(y) }, (c) => c === 'Y');
+}
+
+/** Enten: zusammenhängendes Wasser (auch unter Brücken) */
+function pond(w: WorldMap, x0: number, y0: number): Set<string> {
+  const seen = new Set<string>([`${x0},${y0}`]);
+  const queue = [[x0, y0]];
+  while (queue.length) {
+    const [x, y] = queue.shift()!;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const k = `${x + dx},${y + dy}`;
+      if (seen.has(k) || !isWater(cell(w, x + dx, y + dy))) continue;
+      seen.add(k);
+      queue.push([x + dx, y + dy]);
+    }
+  }
+  return seen;
+}
+
+/** Enten schwimmen frei, solange sie (mit ihrem Radius) ganz auf dem Wasser bleiben */
+function swim(a: Animal, x: number, y: number): { x: number; y: number; stuck: boolean } {
+  const r = SPEC[a.kind].radius;
+  const ok = [
+    [-r, -r],
+    [r, -r],
+    [-r, r],
+    [r, r],
+  ].every(([dx, dy]) => a.pasture.has(key(x + dx, y + dy)));
+  return ok ? { x, y, stuck: false } : { x: a.x, y: a.y, stuck: true };
+}
+
+/** Bewegt ein Tier ein Stück: an Land mit Zusammenstößen, Enten auf dem Wasser */
+function moveTo(a: Animal, w: WorldMap, x: number, y: number) {
+  if (a.kind === 'X') return swim(a, x, y);
+  return pushOut((x, y) => cell(w, x, y), x, y, SPEC[a.kind].radius, (x, y) => turnAt(w, x, y));
 }
 
 /** Wie viele Felder frei begehbar sind (ohne Tore als Wand) */
@@ -66,7 +107,7 @@ export function spawnAnimals(w: WorldMap, rnd: () => number = Math.random): Anim
         target: null,
         wait: rnd() * 2,
         stuck: 0,
-        pasture: pastureFrom(w, x, y),
+        pasture: pastureFrom(w, x, y, c),
         moving: false,
         flee: 0,
         from: null,
@@ -112,8 +153,8 @@ function run(a: Animal, w: WorldMap, dt: number): boolean {
   const step = spec.run * dt;
   for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5]) {
     const h = away + turn;
-    const out = pushOut((x, y) => cell(w, x, y), a.x + Math.sin(h) * step, a.y + Math.cos(h) * step, spec.radius, (x, y) => turnAt(w, x, y));
-    if (out.stuck || isSolid(cell(w, Math.floor(out.x), Math.floor(out.y)))) continue;
+    const out = moveTo(a, w, a.x + Math.sin(h) * step, a.y + Math.cos(h) * step);
+    if (out.stuck || (a.kind !== 'X' && isSolid(cell(w, Math.floor(out.x), Math.floor(out.y))))) continue;
     if (Math.hypot(out.x - a.x, out.y - a.y) < step * 0.4) continue;
     const diff = Math.atan2(Math.sin(h - a.heading), Math.cos(h - a.heading));
     a.heading += Math.sign(diff) * Math.min(Math.abs(diff), dt * 9);
@@ -153,7 +194,7 @@ export function stepAnimal(
     if (a.flee > 0) return null;
     // Neues Weidegebiet dort, wo das Tier jetzt steht
     const was = isPenned(a, w);
-    a.pasture = pastureFrom(w, a.x, a.y);
+    a.pasture = pastureFrom(w, a.x, a.y, a.kind);
     a.target = null;
     a.wait = 0.5 + rnd();
     a.from = null;
@@ -191,7 +232,7 @@ export function stepAnimal(
   const step = Math.min(dist, spec.speed * dt);
   let nx = a.x + (dx / dist) * step;
   let ny = a.y + (dy / dist) * step;
-  const out = pushOut((x, y) => cell(w, x, y), nx, ny, spec.radius, (x, y) => turnAt(w, x, y));
+  const out = moveTo(a, w, nx, ny);
   nx = out.x;
   ny = out.y;
   // Nicht aus dem Weidegebiet hinaus und niemandem auf die Füße treten

@@ -10,6 +10,9 @@
   import { pinchZoom } from '../world/zoom';
   import { buryBone, type WorldMap } from '../world/world';
   import type { DayTime, Weather } from '../three/atmosphere';
+  import { advance, nextTask, type Task, type TaskEvent, type TaskKind } from '../world/tasks';
+  import { say as speak } from '../lib/speech';
+  import ElementIcon from './ElementIcon.svelte';
   import Icon from './Icon.svelte';
   import Minigame from './Minigame.svelte';
 
@@ -27,7 +30,64 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toast = ''), 2800);
   }
-  const NAMES = { C: 'Die Kuh', O: 'Das Schaf', J: 'Das Huhn' } as const;
+  const NAMES = { C: 'Die Kuh', O: 'Das Schaf', J: 'Das Huhn', X: 'Die Ente' } as const;
+
+  // Freunde: der Bauer gibt Aufgaben, Funki sucht seine Lichter
+  let task: Task | null = $state(null);
+  let funkiLeft = $state(0);
+  let bubble: { who: 'S' | 'f'; text: string } | null = $state(null);
+  let bubbleTimer: ReturnType<typeof setTimeout>;
+  let lastNear: 'S' | 'f' | null = null;
+  let sparkCompass: { angle: number; dist: number } | null = $state(null);
+  function talk(who: 'S' | 'f', text: string) {
+    bubble = { who, text };
+    speak(text);
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => (bubble = null), 7000);
+  }
+  function meet(who: 'S' | 'f') {
+    if (who === 'S') {
+      scene?.cheer('S');
+      if (!task) {
+        task = nextTask($state.snapshot(world) as WorldMap, store.lastTask as TaskKind | undefined);
+        talk('S', task.text);
+      } else talk('S', `Denk dran: ${task.short}!`);
+    } else if (funkiLeft === 0 && scene) {
+      const n = scene.startSparks(3);
+      if (!n) return;
+      funkiLeft = n;
+      scene.cheer('f');
+      sound.funki();
+      talk('f', `Hallo Findus! Ich habe ${n === 1 ? 'ein Licht' : n === 2 ? 'zwei Lichter' : 'drei Lichter'} verloren. Hilfst du mir suchen? Ich fliege mit!`);
+    }
+  }
+  function progress(e: TaskEvent) {
+    if (!task) return;
+    const before = task.got;
+    const done = advance(task, e, world);
+    if (done) {
+      store.helped += 1;
+      store.lastTask = task.kind;
+      save();
+      task = null;
+      sound.win();
+      scene?.cheer('S');
+      talk('S', 'Super gemacht, Findus! Merci vielmal! Komm wieder, ich hab noch mehr zu tun.');
+    } else if (task.got > before) {
+      sound.spark();
+      say(`${task.got} von ${task.need}!`);
+    }
+  }
+  function sparkFound(left: number) {
+    funkiLeft = left;
+    if (left > 0) say(left === 1 ? 'Noch ein Licht!' : `Noch ${left} Lichter!`);
+    else {
+      store.sparks += 1;
+      save();
+      sound.win();
+      talk('f', 'Juhu! Alle meine Lichter sind wieder da. Danke, Findus, du bist der Beste!');
+    }
+  }
   const TIMES: { id: DayTime; icon: string; name: string }[] = [
     { id: 'tag', icon: '☀️', name: 'Tag' },
     { id: 'abend', icon: '🌇', name: 'Abend' },
@@ -77,9 +137,14 @@
           if (penned) {
             sound.herd();
             say(`${NAMES[kind]} ist im Gehege!`);
+            progress({ type: 'herd', kind });
           } else say(`${NAMES[kind]} ist ausgebüxt!`);
         },
         { time: store.time, weather: store.weather },
+        {
+          onTile: (x, y, cell) => progress({ type: 'tile', x, y, cell }),
+          onSpark: sparkFound,
+        },
       );
       (window as unknown as { findus?: WalkScene }).findus = scene;
     } catch (e) {
@@ -113,7 +178,13 @@
         fromKeys();
       }
     };
-    const tick = setInterval(() => (compass = scene && !level ? scene.nearestQuestion() : null), 120);
+    const tick = setInterval(() => {
+      compass = scene && !level ? scene.nearestQuestion() : null;
+      sparkCompass = scene && !level && funkiLeft ? scene.nearestSpark() : null;
+      const near = scene?.friendNear() ?? null;
+      if (near && near !== lastNear && !level) meet(near);
+      lastNear = near;
+    }, 120);
     const noGesture = (e: Event) => e.preventDefault();
     document.addEventListener('gesturestart', noGesture);
     window.addEventListener('keydown', kd);
@@ -194,7 +265,8 @@
 
   function bark() {
     sound.bark();
-    scene?.bark();
+    const near = scene?.bark() ?? [];
+    if (near.length) progress({ type: 'bark', near });
   }
 
   function done(stars: number) {
@@ -212,6 +284,7 @@
       buryBone(world, scene.dig());
       save();
       say('Findus vergräbt seinen Knochen!');
+      progress({ type: 'puzzle' });
     }
   }
 </script>
@@ -238,7 +311,13 @@
     </button>
   </header>
 
-  {#if compass}
+  {#if sparkCompass}
+    <div class="compass spark" aria-hidden="true">
+      <span class="q">✨</span>
+      <svg viewBox="-30 -30 60 60" style="transform: rotate({-sparkCompass.angle}rad)"><path d="M0 -26 L12 -8 H5 V8 H-5 V-8 H-12 Z" fill="currentColor" /></svg>
+      <span class="dist">Funkis Licht · {sparkCompass.dist < 2 ? 'ganz nah!' : `${Math.round(sparkCompass.dist)} Felder`}</span>
+    </div>
+  {:else if compass}
     <div class="compass" aria-hidden="true">
       <span class="q">?</span>
       <svg viewBox="-30 -30 60 60" style="transform: rotate({-compass.angle}rad)"><path d="M0 -26 L12 -8 H5 V8 H-5 V-8 H-12 Z" fill="currentColor" /></svg>
@@ -248,6 +327,15 @@
 
   {#if error}<p class="error">{error}</p>{/if}
   {#if toast}<p class="toast" role="status">{toast}</p>{/if}
+  {#if task && !level}
+    <p class="task"><span>Aufgabe</span> {task.short}{#if task.need > 1}&nbsp;· {task.got}/{task.need}{/if}</p>
+  {/if}
+  {#if bubble && !level}
+    <button class="bubble" onclick={() => (bubble = null)}>
+      <svg viewBox="-50 -50 100 100" aria-hidden="true"><ElementIcon id={bubble.who} /></svg>
+      <span>{bubble.text}</span>
+    </button>
+  {/if}
 
   <nav class="controls" aria-label="Steuerung">
     <div
@@ -305,6 +393,56 @@
   .sky {
     font-size: 26px;
     line-height: 1;
+  }
+  .task {
+    position: absolute;
+    left: 16px;
+    top: calc(var(--top) + 64px);
+    margin: 0;
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 15px;
+    pointer-events: none;
+  }
+  .task span {
+    background: #c62828;
+    border-radius: 999px;
+    padding: 2px 8px;
+    margin-right: 4px;
+    font-size: 12px;
+    text-transform: uppercase;
+  }
+  .bubble {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--bottom) + 190px);
+    transform: translateX(-50%);
+    width: min(560px, calc(100% - 32px));
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    background: #fff;
+    color: var(--ink);
+    border: 0;
+    border-radius: 20px;
+    padding: 12px 16px;
+    font: inherit;
+    font-weight: 700;
+    font-size: 18px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+    animation: pop 0.25s ease-out;
+  }
+  .bubble svg {
+    width: 56px;
+    height: 56px;
+    flex: none;
+  }
+  .compass.spark .q {
+    background: #fff3a0;
   }
   .toast {
     position: absolute;
