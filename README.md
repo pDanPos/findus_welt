@@ -30,6 +30,12 @@ Funkis Welten, bei dem Findus Knochen ausgräbt. Die Rätsel werden Schritt für
   Lichter verloren; Findus sucht sie, Funki fliegt mit und ein Wegweiser zeigt zum nächsten Licht.
 - **Enten** schwimmen auf dem Wasser (auch unter Brücken durch). Die Kirchenglocke läutet, wenn Findus
   vorbeikommt.
+- **Neue Mini-Games:** Ab dem dritten gelösten Rätsel ist jedes dritte „?“ etwas anderes: **Memory**,
+  **Spuren lesen** (wessen Abdrücke sind das?) oder **Zählen** (später mit anderen Tieren dazwischen
+  und mit Plus-Aufgaben). Sie werden mit der Zahl der gelösten Rätsel schwerer.
+- **Album** (📒 auf der Startseite und im Rundgang): Halsbänder und Hüte für Findus (Sennenhut,
+  Blumenkranz, Funki-Fühler, Wintermütze, Krone) und 17 Sticker. Freigeschaltet wird durch Rätsel,
+  Aufgaben vom Bauern, Funkis Lichter und Erlebnisse wie Pfützenspringen oder Schafe hüten.
 - **Knochen:** Nach jedem gelösten Rätsel buddelt Findus seinen Knochen an Ort und Stelle ein.
   Die Knochen bleiben in der Welt liegen.
 - **3D-Rundgang** (three.js): Findus mit schwarzem Fell, weißer Blesse, Brust und Pfoten, braunen Abzeichen,

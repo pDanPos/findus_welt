@@ -6,12 +6,14 @@
   import FindusFace from './FindusFace.svelte';
   import Icon from './Icon.svelte';
   import type { ElementId } from '../world/elements';
+  import Album from './Album.svelte';
 
   let { onedit, onwalk }: { onedit: (id: string) => void; onwalk: (id: string) => void } = $props();
 
   let solved = $derived(ALL_LEVELS.filter((l) => store.stars[l.id]).length);
   let confirmDelete: string | null = $state(null);
   let choosing = $state(false);
+  let album = $state(false);
 
   function create(size: SizeName) {
     const w = createWorld(`Welt ${store.worlds.length + 1}`, size);
@@ -32,6 +34,7 @@
       <h1>Findus Welt</h1>
       <p>Bau deine Welt und lauf mit Findus hindurch. Jedes <b class="q">?</b> ist ein Rätsel!</p>
     </div>
+    <button class="pill albumbtn" onclick={() => (album = true)}>📒 Album</button>
     <span class="pill progress" title="Gelöste Rätsel">
       🦴 {store.total} {store.total === 1 ? 'Rätsel' : 'Rätsel'} gelöst
       {#if solved < ALL_LEVELS.length}<small>({solved} von {ALL_LEVELS.length} verschiedenen)</small>{:else}<small>(alle {ALL_LEVELS.length} geschafft!)</small>{/if}
@@ -89,9 +92,16 @@
       </div>
     </div>
   {/if}
+  {#if album}<Album onclose={() => (album = false)} />{/if}
 </main>
 
 <style>
+  .albumbtn {
+    border: 0;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+  }
   main {
     height: 100%;
     overflow-y: auto;

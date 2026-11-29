@@ -1,5 +1,6 @@
 import { sampleWorld, sanitize, type WorldMap } from '../world/world';
 import type { DayTime, Weather } from '../three/atmosphere';
+import { fresh, unlockedIds, type AlbumItem, type AlbumState } from './album';
 
 /** Alles, was Findus Welt sich merkt (im Browser, localStorage) */
 interface Saved {
@@ -18,6 +19,14 @@ interface Saved {
   helped: number;
   sparks: number;
   lastTask?: string;
+  /** Erlebnisse für Sticker (herd, splash, night, snow, memory, tracks, count) */
+  flags: string[];
+  /** Was Findus trägt */
+  outfit: { collar: string; hat: string };
+  /** Schon gemeldete Album-Sachen */
+  seen: string[];
+  /** Wie viele „?“ schon geöffnet wurden (für die Abwechslung der Mini-Games) */
+  questions: number;
 }
 
 const KEY = 'findus-welt.v1';
@@ -39,9 +48,16 @@ function load(): Saved {
       helped: Number.isFinite(data?.helped) ? data.helped : 0,
       sparks: Number.isFinite(data?.sparks) ? data.sparks : 0,
       lastTask: typeof data?.lastTask === 'string' ? data.lastTask : undefined,
+      flags: Array.isArray(data?.flags) ? data.flags.filter((f: unknown) => typeof f === 'string') : [],
+      outfit: {
+        collar: typeof data?.outfit?.collar === 'string' ? data.outfit.collar : 'collar-rot',
+        hat: typeof data?.outfit?.hat === 'string' ? data.outfit.hat : 'hat-ohne',
+      },
+      seen: Array.isArray(data?.seen) ? data.seen : [],
+      questions: Number.isFinite(data?.questions) ? data.questions : 0,
     };
   } catch {
-    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0, time: 'tag', weather: 'sonne', helped: 0, sparks: 0 };
+    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0, time: 'tag', weather: 'sonne', helped: 0, sparks: 0, flags: [], outfit: { collar: 'collar-rot', hat: 'hat-ohne' }, seen: [], questions: 0 };
   }
 }
 
@@ -79,3 +95,26 @@ export function solve(levelId: string, stars: number) {
 }
 
 export const solvedIds = () => Object.keys(store.stars);
+
+export function albumState(): AlbumState {
+  return { total: store.total, solved: Object.keys(store.stars), helped: store.helped, sparks: store.sparks, flags: store.flags };
+}
+
+export const isUnlocked = (id: string) => unlockedIds(albumState()).includes(id);
+
+/** Ein Erlebnis merken (für Sticker) */
+export function flag(id: string) {
+  if (store.flags.includes(id)) return;
+  store.flags = [...store.flags, id];
+  save();
+}
+
+/** Neu Freigeschaltetes, das noch nicht gemeldet wurde (wird als gemeldet markiert) */
+export function announce(): AlbumItem[] {
+  const items = fresh(albumState(), store.seen);
+  if (items.length) {
+    store.seen = [...store.seen, ...items.map((i) => i.id)];
+    save();
+  }
+  return items;
+}

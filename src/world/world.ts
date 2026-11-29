@@ -1,4 +1,5 @@
 import { pushOut } from './collision';
+import { cleanPuzzles, type CustomPuzzle } from '../engine/custom';
 import { isElement, isSolid, type ElementId } from './elements';
 
 export interface Pos {
@@ -15,6 +16,8 @@ export interface WorldMap {
   turns?: string[];
   /** Knochen, die Findus nach gelösten Rätseln vergraben hat (Feld-Koordinaten) */
   bones?: [number, number][];
+  /** Selbst gebaute Rätsel, die in dieser Welt als „?“ auftauchen */
+  puzzles?: CustomPuzzle[];
   /** Wo Findus beim Losspazieren steht */
   start: Pos;
   created: number;
@@ -202,6 +205,7 @@ export function sanitize(raw: unknown): WorldMap | null {
       .filter((b) => Array.isArray(b) && Number.isFinite(b[0]) && Number.isFinite(b[1]))
       .slice(-MAX_BONES)
       .map((b) => [Number(b[0]), Number(b[1])] as [number, number]),
+    puzzles: cleanPuzzles(w.puzzles),
     created: Number(w.created) || Date.now(),
     updated: Number(w.updated) || Date.now(),
   };
