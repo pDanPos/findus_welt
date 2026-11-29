@@ -8,6 +8,8 @@ interface Saved {
   /** Zuletzt gespieltes Rätsel (damit im Endlos-Modus nicht dasselbe kommt) */
   last?: string;
   voice: boolean;
+  /** Wie viele Rätsel insgesamt gelöst wurden, auch Wiederholungen nach allen 34 */
+  total: number;
 }
 
 const KEY = 'findus-welt.v1';
@@ -17,14 +19,16 @@ function load(): Saved {
     const raw = localStorage.getItem(KEY);
     const data = raw ? JSON.parse(raw) : null;
     const worlds = Array.isArray(data?.worlds) ? data.worlds.map(sanitize).filter(Boolean) : [];
+    const stars = data?.stars && typeof data.stars === 'object' ? data.stars : {};
     return {
       worlds: worlds.length ? worlds : [sampleWorld()],
-      stars: data?.stars && typeof data.stars === 'object' ? data.stars : {},
+      stars,
+      total: Number.isFinite(data?.total) ? Math.max(data.total, Object.keys(stars).length) : Object.keys(stars).length,
       last: typeof data?.last === 'string' ? data.last : undefined,
       voice: data?.voice !== false,
     };
   } catch {
-    return { worlds: [sampleWorld()], stars: {}, voice: true };
+    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0 };
   }
 }
 
@@ -56,6 +60,7 @@ export function deleteWorld(id: string) {
 
 export function solve(levelId: string, stars: number) {
   store.stars[levelId] = Math.max(store.stars[levelId] ?? 0, stars);
+  store.total = (store.total ?? 0) + 1;
   store.last = levelId;
   save();
 }

@@ -7,6 +7,7 @@
   import { pathOf, solve as solvePlain } from '../engine/solver';
   import { LOOP_BODY_MAX, LOOP_MAX, LOOP_MIN, MAGIC_MAX, isLoop, type Block, type Card, type Command, type Dir, type LevelDef, type Loop, type Pad, type Pos, type PyLine, type Ref, type Rule } from '../engine/types';
   import { sound } from '../lib/sound';
+  import { store } from '../lib/store.svelte';
   import { hush, say } from '../lib/speech';
   import CardIcon from './CardIcon.svelte';
   import FindusFace from './FindusFace.svelte';
@@ -22,6 +23,7 @@
   const mode = def.mode ?? 'plan';
   const tier = tierOf(def.id);
   const number = ALL_LEVELS.indexOf(def) + 1;
+  const allDone = ALL_LEVELS.every((l) => store.stars[l.id]);
   const hasMagic = def.palette.includes('magic');
   const fixedWhen = (def.rules ?? []).map((r) => r.when !== null);
 
@@ -338,7 +340,7 @@
   <div class="panel" style="--tier:{tier.color}">
     <header>
       <span class="badge">{tier.name} <small>({tier.funki})</small></span>
-      <span class="count">Rätsel {number} von {ALL_LEVELS.length}</span>
+      <span class="count">{allDone ? `Bonus-Rätsel · schon ${store.total} gelöst` : `Rätsel ${number} von ${ALL_LEVELS.length}`}</span>
       <span class="spacer"></span>
       <button class="round" onclick={hint} disabled={showPath || won} aria-label="Tipp"><Icon name="bulb" /></button>
       <button class="round" onclick={() => say(message, true)} aria-label="Nochmal hören"><Icon name="speaker" /></button>

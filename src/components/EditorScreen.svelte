@@ -1,19 +1,25 @@
 <script lang="ts">
   import { save } from '../lib/store.svelte';
   import { sound } from '../lib/sound';
-  import { CONNECTS, ELEMENTS, type ElementId } from '../world/elements';
-  import { cell, moveStart, place, reachable, type WorldMap } from '../world/world';
+  import { CONNECTS, ELEMENTS, TURNABLE, type ElementId } from '../world/elements';
+  import { cell, moveStart, place, reachable, rotate, turnAt, type WorldMap } from '../world/world';
   import ElementIcon from './ElementIcon.svelte';
   import FindusFace from './FindusFace.svelte';
   import Icon from './Icon.svelte';
 
   let { world, onhome, onwalk }: { world: WorldMap; onhome: () => void; onwalk: (id: string) => void } = $props();
 
-  type Tool = ElementId | 'start';
+  type Tool = ElementId | 'start' | 'rotate';
   let tool: Tool = $state('T');
+  /** Drehung für neu gesetzte Gegenstände (Vierteldrehungen im Uhrzeigersinn) */
+  let turn = $state(0);
+  const turnable = (id: string) => TURNABLE.includes(id as ElementId);
+  const canTurn = $derived(turnable(tool));
   let svg: SVGSVGElement | undefined = $state();
   let painting = false;
-  let history: { rows: string[]; start: { x: number; y: number } }[] = $state([]);
+  type Snap = { rows: string[]; turns?: string[]; start: { x: number; y: number } };
+  let history: Snap[] = $state([]);
+  const snap = (): Snap => ({ rows: [...world.rows], turns: world.turns ? [...world.turns] : undefined, start: { ...world.start } });
   let hint = $state('');
 
   const W = $derived(world.rows[0].length);
@@ -25,6 +31,7 @@
     { id: 'natur', name: 'Natur' },
     { id: 'bauen', name: 'Bauen' },
     { id: 'dorf', name: 'Dorf' },
+    { id: 'tiere', name: 'Tiere' },
   ] as const;
 
   function links(x: number, y: number, id: string): boolean[] {
@@ -56,7 +63,15 @@
       else flash('Findus kann nur auf Wiese, Weg, Blumen oder Pilzen stehen.');
       return;
     }
-    if (place(world, t.x, t.y, tool)) sound.tap();
+    if (tool === 'rotate') {
+      if (!turnable(cell(world, t.x, t.y))) {
+        flash('Tipp auf ein Haus, einen Stall, eine Bank, Heu oder einen Brunnen, um es zu drehen.');
+        return;
+      }
+      if (rotate(world, t.x, t.y)) sound.tap();
+      return;
+    }
+    if (place(world, t.x, t.y, tool, turnable(tool) ? turn : 0)) sound.tap();
     else if (world.start.x === t.x && world.start.y === t.y && tool !== cell(world, t.x, t.y)) flash('Hier steht Findus! Stell ihn zuerst woanders hin.');
   }
 
@@ -68,13 +83,13 @@
   }
 
   function down(e: PointerEvent) {
-    history = [...history.slice(-30), { rows: [...world.rows], start: { ...world.start } }];
+    history = [...history.slice(-30), snap()];
     painting = true;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     apply(e);
   }
   function move(e: PointerEvent) {
-    if (painting && tool !== 'start') apply(e);
+    if (painting && tool !== 'start' && tool !== 'rotate') apply(e);
   }
   function up() {
     if (!painting) return;
@@ -86,14 +101,16 @@
     const last = history.at(-1);
     if (!last) return;
     world.rows = last.rows;
+    world.turns = last.turns;
     world.start = last.start;
     history = history.slice(0, -1);
     save();
   }
 
   function clearAll() {
-    history = [...history, { rows: [...world.rows], start: { ...world.start } }];
+    history = [...history, snap()];
     world.rows = world.rows.map((r) => '.'.repeat(r.length));
+    world.turns = world.rows.map((r) => '0'.repeat(r.length));
     save();
   }
 
@@ -117,6 +134,13 @@
   <header>
     <button class="round" onclick={onhome} aria-label="Zur Startseite"><Icon name="home" /></button>
     <input class="name" value={world.name} onchange={rename} aria-label="Name der Welt" maxlength="30" />
+    <button class="turnbtn" onclick={() => (turn = (turn + 1) % 4)} disabled={!canTurn} aria-label="Neue Gegenstände drehen">
+      <svg viewBox="-50 -50 100 100" aria-hidden="true">
+        <rect x="-50" y="-50" width="100" height="100" rx="18" fill="#7cc35a" />
+        {#if canTurn}<g transform="rotate({turn * 90}) scale(0.85)"><ElementIcon id={tool as ElementId} /></g>{/if}
+      </svg>
+      <span class="ic"><Icon name="turn" /></span>
+    </button>
     <button class="round" onclick={undo} disabled={!history.length} aria-label="Rückgängig"><Icon name="undo" /></button>
     <button class="round" onclick={clearAll} aria-label="Alles wegräumen"><Icon name="trash" /></button>
     <button class="go" onclick={go}><span class="ic"><Icon name="walk" /></span>Losspazieren</button>
@@ -128,13 +152,17 @@
         <svg viewBox="-50 -50 100 100" aria-hidden="true"><rect x="-50" y="-50" width="100" height="100" rx="18" fill="#7cc35a" /><g transform="scale(0.8)"><FindusFace /></g></svg>
         <span>Findus</span>
       </button>
+      <button class="el" class:sel={tool === 'rotate'} onclick={() => (tool = 'rotate')}>
+        <svg viewBox="-50 -50 100 100" aria-hidden="true"><rect x="-50" y="-50" width="100" height="100" rx="18" fill="#7cc35a" /><path d="M-22 -6 A24 24 0 1 1 -6 22" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" /><path d="M-36 -16 L-22 6 L-8 -16 Z" fill="#fff" /></svg>
+        <span>Drehen</span>
+      </button>
       {#each GROUPS as g}
         <h3>{g.name}</h3>
         {#each ELEMENTS.filter((e) => e.group === g.id) as e}
           <button class="el" class:sel={tool === e.id} onclick={() => (tool = e.id)}>
             <svg viewBox="-50 -50 100 100" aria-hidden="true">
               <rect x="-50" y="-50" width="100" height="100" rx="18" fill="#7cc35a" />
-              <g transform="scale(0.85)"><ElementIcon id={e.id} /></g>
+              <g transform="rotate({turnable(e.id) ? turn * 90 : 0}) scale(0.85)"><ElementIcon id={e.id} /></g>
             </svg>
             <span>{e.name}</span>
           </button>
@@ -162,7 +190,7 @@
               <rect x={x * 100} y={y * 100} width="100" height="100" fill="#74ba53" />
             {/if}
             {#if c !== '.'}
-              <g transform="translate({x * 100 + 50} {y * 100 + 50})"><ElementIcon id={c as ElementId} links={links(x, y, c)} /></g>
+              <g transform="translate({x * 100 + 50} {y * 100 + 50}) rotate({turnable(c) ? turnAt(world, x, y) * 90 : 0})"><ElementIcon id={c as ElementId} links={links(x, y, c)} /></g>
             {/if}
           {/each}
         {/each}
@@ -199,6 +227,42 @@
     padding: 10px 14px;
     user-select: text;
     -webkit-user-select: text;
+  }
+  .turnbtn {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    flex: none;
+    padding: 0;
+    border: 3px solid var(--sun);
+    border-radius: 16px;
+    background: rgba(0, 0, 0, 0.2);
+  }
+  .turnbtn svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    border-radius: 13px;
+  }
+  .turnbtn .ic {
+    position: absolute;
+    right: -8px;
+    bottom: -8px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--sun);
+    color: var(--ink);
+    display: grid;
+    place-items: center;
+  }
+  .turnbtn .ic :global(svg) {
+    width: 20px;
+    height: 20px;
+  }
+  .turnbtn:disabled {
+    opacity: 0.35;
+    border-color: transparent;
   }
   .body {
     flex: 1;

@@ -1,5 +1,4 @@
 import { CONNECTS, isElement, type ElementId } from './elements';
-import { quarterTurns } from './random';
 
 /**
  * Wie viel Platz ein Baustein wirklich braucht, in Feld-Einheiten (ein Feld ist 1 × 1).
@@ -36,7 +35,9 @@ function connected(id: 'M' | 'Z', at: (x: number, y: number) => string, x: numbe
  * Formen eines Feldes, relativ zur Feldmitte. Leere Liste = begehbar.
  * Felder außerhalb der Karte sind ganz gesperrt.
  */
-export function shapesAt(at: (x: number, y: number) => string, x: number, y: number): Shape[] {
+export type TurnAt = (x: number, y: number) => number;
+
+export function shapesAt(at: (x: number, y: number) => string, x: number, y: number, turnAt: TurnAt = () => 0): Shape[] {
   const c = at(x, y);
   if (!isElement(c)) return [box(0.5, 0.5)];
   switch (c) {
@@ -55,19 +56,17 @@ export function shapesAt(at: (x: number, y: number) => string, x: number, y: num
     case 'Z':
       return connected('Z', at, x, y, 0.07, 0.05);
     case 'H':
-      return [turned(0.43, 0.38, quarterTurns(x, y))];
+      return [turned(0.43, 0.38, turnAt(x, y))];
     case 'A':
-      return [turned(0.45, 0.4, quarterTurns(x, y))];
+      return [turned(0.45, 0.4, turnAt(x, y))];
     case 'L':
       return [circle(0.08)];
     case 'N':
       return [circle(0.39)];
     case 'K':
-      return [turned(0.3, 0.12, quarterTurns(x, y))];
+      return [turned(0.3, 0.12, turnAt(x, y))];
     case 'E':
       return [circle(0.36)];
-    case 'C':
-      return [circle(0.3)];
     default:
       return [];
   }
@@ -77,14 +76,14 @@ export function shapesAt(at: (x: number, y: number) => string, x: number, y: num
  * Schiebt einen Kreis (Findus) aus allen Formen in seiner Nähe heraus.
  * Gibt die neue Position zurück und ob es noch eine Überlappung gibt.
  */
-export function pushOut(at: (x: number, y: number) => string, px: number, py: number, r: number): { x: number; y: number; stuck: boolean } {
+export function pushOut(at: (x: number, y: number) => string, px: number, py: number, r: number, turnAt: TurnAt = () => 0): { x: number; y: number; stuck: boolean } {
   let x = px;
   let y = py;
   for (let round = 0; round < 4; round++) {
     let moved = false;
     for (let ty = Math.floor(y - r) - 1; ty <= Math.floor(y + r) + 1; ty++) {
       for (let tx = Math.floor(x - r) - 1; tx <= Math.floor(x + r) + 1; tx++) {
-        for (const s of shapesAt(at, tx, ty)) {
+        for (const s of shapesAt(at, tx, ty, turnAt)) {
           const sx = tx + 0.5 + s.x;
           const sy = ty + 0.5 + s.y;
           let nx: number;

@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { isElement } from '../world/elements';
-import { blocked, cell, height, pickSpawn, slide, width, type Pos, type WorldMap } from '../world/world';
+import { blocked, cell, turnAt, height, pickSpawn, slide, width, type Pos, type WorldMap } from '../world/world';
 import { createFindus, type Findus } from './findus';
 import { at, mesh, seeded } from './materials';
 import { buildElement, S } from './models';
 import { angleDiff, steer, type Stick } from '../world/steer';
 import { cameraOffset, clampZoom } from '../world/zoom';
+import { SPEC, spawnAnimals, stepAnimal, type Animal } from '../world/animals';
+import { pushOut } from '../world/collision';
+import { createAnimal, type AnimalModel } from './animals';
 
 export type { Stick as Input } from '../world/steer';
 
@@ -63,7 +66,7 @@ export class WalkScene {
   /** Blickrichtung der Kamera; folgt Findus langsam, damit der Joystick sich nicht unter dem Finger verdreht */
   private camYaw = Math.PI;
   private camPos = new THREE.Vector3();
-  private cows: THREE.Object3D[] = [];
+  private animals: { a: Animal; model: AnimalModel }[] = [];
   private water: THREE.Mesh[] = [];
   private ro: ResizeObserver;
   input: Stick = { x: 0, y: 0 };
@@ -83,6 +86,12 @@ export class WalkScene {
     this.camYaw = this.heading;
 
     this.buildWorld();
+    for (const a of spawnAnimals(world)) {
+      const model = createAnimal(a.kind);
+      this.scene.add(model.root);
+      this.animals.push({ a, model });
+    }
+    this.placeAnimals();
     this.findus = createFindus();
     this.scene.add(this.findus.root);
     this.place();
@@ -179,21 +188,27 @@ export class WalkScene {
     rail(w * S + 0.15, (h * S) / 2, 0.07, h * S);
     this.scene.add(fence);
 
-    const ctx = { x: 0, y: 0, at: (x: number, y: number) => cell(this.world, x, y) };
+    const ctx = { x: 0, y: 0, turn: 0, at: (x: number, y: number) => cell(this.world, x, y) };
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const c = cell(this.world, x, y);
         if (!isElement(c)) continue;
-        const o = buildElement(c, { ...ctx, x, y });
+        const o = buildElement(c, { ...ctx, x, y, turn: turnAt(this.world, x, y) });
         if (!o) continue;
         o.position.x += (x + 0.5) * S;
         o.position.z += (y + 0.5) * S;
         this.scene.add(o);
-        if (o.userData.cowHead) this.cows.push(o.userData.cowHead);
         o.traverse((m) => {
           if (m.userData.water) this.water.push(m as THREE.Mesh);
         });
       }
+    }
+  }
+
+  private placeAnimals() {
+    for (const { a, model } of this.animals) {
+      model.root.position.set(a.x * S, 0, a.y * S);
+      model.root.rotation.y = a.heading;
     }
   }
 
@@ -283,6 +298,17 @@ export class WalkScene {
       if (move) {
         const to = { x: this.pos.x + Math.sin(this.heading) * move * SPEED * dt, y: this.pos.y + Math.cos(this.heading) * move * SPEED * dt };
         this.pos = slide(this.world, this.pos, to, RADIUS);
+        // Tiere sind im Weg: Findus wird sanft zur Seite geschoben
+        for (const { a } of this.animals) {
+          const r = SPEC[a.kind].radius + RADIUS;
+          const dx = this.pos.x - a.x;
+          const dy = this.pos.y - a.y;
+          const d = Math.hypot(dx, dy);
+          if (d < r && d > 1e-6) {
+            const out = pushOut((x, y) => cell(this.world, x, y), a.x + (dx / d) * r, a.y + (dy / d) * r, RADIUS, (x, y) => turnAt(this.world, x, y));
+            this.pos = { x: out.x, y: out.y };
+          }
+        }
         this.stepAcc += dt;
         if (this.stepAcc > 0.28) {
           this.stepAcc = 0;
@@ -311,7 +337,17 @@ export class WalkScene {
       m.group.scale.setScalar(s < 1 ? s * (1.2 - 0.2 * s) : 1);
       m.group.children[0].position.y = 1.3 + Math.sin(this.time * 2.5 + m.tile.x) * 0.15;
     }
-    for (const [k, head] of this.cows.entries()) head.rotation.x = 0.3 + Math.sin(this.time * 0.8 + k) * 0.25;
+    for (const { a, model } of this.animals) {
+      if (!this.paused) {
+        const others = [
+          { x: this.pos.x, y: this.pos.y, r: RADIUS },
+          ...this.animals.filter((o) => o.a !== a).map((o) => ({ x: o.a.x, y: o.a.y, r: SPEC[o.a.kind].radius })),
+        ];
+        stepAnimal(a, this.world, dt, others);
+      }
+      model.update(dt, a.moving && !this.paused);
+    }
+    this.placeAnimals();
 
     const target = this.cameraTarget();
     this.camPos.lerp(target, 1 - Math.exp(-dt * 4));

@@ -11,6 +11,8 @@ export interface WorldMap {
   id: string;
   name: string;
   rows: string[];
+  /** Drehung pro Feld in Vierteldrehungen im Uhrzeigersinn ('0' bis '3'), gleiche Form wie rows. Fehlt = 0 */
+  turns?: string[];
   /** Wo Findus beim Losspazieren steht */
   start: Pos;
   created: number;
@@ -44,6 +46,7 @@ export function createWorld(name: string, size: SizeName = 'mittel'): WorldMap {
     id: uid(),
     name,
     rows: Array.from({ length: h }, () => '.'.repeat(w)),
+    turns: Array.from({ length: h }, () => '0'.repeat(w)),
     start: { x: Math.floor(w / 2), y: Math.floor(h / 2) },
     created: now,
     updated: now,
@@ -54,11 +57,33 @@ export function createWorld(name: string, size: SizeName = 'mittel'): WorldMap {
  * Setzt einen Baustein. Auf Findus' Startfeld darf nichts Festes stehen;
  * dann bleibt die Welt unverändert und die Funktion gibt false zurück.
  */
-export function place(w: WorldMap, x: number, y: number, id: ElementId): boolean {
-  if (cell(w, x, y) === '#' || cell(w, x, y) === id) return false;
+export function place(w: WorldMap, x: number, y: number, id: ElementId, turn = 0): boolean {
+  if (cell(w, x, y) === '#' || (cell(w, x, y) === id && turnAt(w, x, y) === turn)) return false;
   if (isSolid(id) && w.start.x === x && w.start.y === y) return false;
   const row = w.rows[y];
   w.rows = w.rows.map((r, k) => (k === y ? row.slice(0, x) + id + row.slice(x + 1) : r));
+  setTurn(w, x, y, turn);
+  w.updated = Date.now();
+  return true;
+}
+
+/** Drehung eines Feldes (0 bis 3 Vierteldrehungen im Uhrzeigersinn, von oben gesehen) */
+export function turnAt(w: WorldMap, x: number, y: number): number {
+  const c = w.turns?.[y]?.[x];
+  return c ? Number(c) % 4 : 0;
+}
+
+function setTurn(w: WorldMap, x: number, y: number, turn: number) {
+  const rows = w.turns && w.turns.length === w.rows.length ? w.turns : w.rows.map((r) => '0'.repeat(r.length));
+  const row = rows[y].padEnd(w.rows[y].length, '0');
+  w.turns = rows.map((r, k) => (k === y ? row.slice(0, x) + String(((turn % 4) + 4) % 4) + row.slice(x + 1) : r));
+}
+
+/** Gegenstand auf einem Feld um eine Vierteldrehung weiterdrehen; false bei leerer Wiese */
+export function rotate(w: WorldMap, x: number, y: number): boolean {
+  const c = cell(w, x, y);
+  if (c === '#' || c === '.') return false;
+  setTurn(w, x, y, turnAt(w, x, y) + 1);
   w.updated = Date.now();
   return true;
 }
@@ -131,13 +156,14 @@ export function pickSpawn(w: WorldMap, player: Pos, taken: Pos[], rnd: () => num
  */
 export function slide(w: WorldMap, from: Pos, to: Pos, r: number): Pos {
   const at = (x: number, y: number) => cell(w, x, y);
+  const turn = (x: number, y: number) => turnAt(w, x, y);
   // In kleinen Schritten, damit Findus auch bei Ruckeln nicht durch dünne Zäune rutscht
   const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (r * 0.5)));
   let p = { ...from };
   const dx = (to.x - from.x) / steps;
   const dy = (to.y - from.y) / steps;
   for (let k = 0; k < steps; k++) {
-    const out = pushOut(at, p.x + dx, p.y + dy, r);
+    const out = pushOut(at, p.x + dx, p.y + dy, r, turn);
     if (out.stuck) break;
     p = { x: out.x, y: out.y };
   }
@@ -160,6 +186,7 @@ export function sanitize(raw: unknown): WorldMap | null {
     id: w.id,
     name: typeof w.name === 'string' && w.name ? w.name : 'Meine Welt',
     rows,
+    turns: rows.map((r, y) => Array.from({ length: r.length }, (_, x) => (/[0-3]/.test(w.turns?.[y]?.[x] ?? '') ? w.turns![y][x] : '0')).join('')),
     start: { x: Number(w.start?.x) || 0, y: Number(w.start?.y) || 0 },
     created: Number(w.created) || Date.now(),
     updated: Number(w.updated) || Date.now(),
@@ -176,16 +203,16 @@ export function sanitize(raw: unknown): WorldMap | null {
 export function sampleWorld(): WorldMap {
   const rows = [
     'PPPPTPPPTPPPPPPP',
-    'P..F...D....F.GP',
+    'P..F.O.D....F.GP',
     'T.HM.MHD.T..B..P',
     'P.FDDDDD..F....T',
     'P..D.F.D..WWW..P',
     'T..D...DDDWWW.RP',
     'P.LDN..D..WWW..P',
-    'PF.D...DF.....FT',
-    'P.ZZZ.ADDDDDD..P',
-    'P.ZCE..D..K.T.GP',
-    'PF.....D.F...R.P',
+    'PF.D...DF.J...FT',
+    'P.ZZZ.ADDDZZZZZP',
+    'P.ZCE..D..ZOJOZP',
+    'PFK....D.FZZZZZP',
     'PPTPPPPPPPPTPPPP',
   ];
   const now = Date.now();

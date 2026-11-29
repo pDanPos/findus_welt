@@ -32,7 +32,10 @@
       <h1>Findus Welt</h1>
       <p>Bau deine Welt und lauf mit Findus hindurch. Jedes <b class="q">?</b> ist ein Rätsel!</p>
     </div>
-    <span class="pill progress" title="Gelöste Rätsel">🦴 {solved} von {ALL_LEVELS.length} Rätseln</span>
+    <span class="pill progress" title="Gelöste Rätsel">
+      🦴 {store.total} {store.total === 1 ? 'Rätsel' : 'Rätsel'} gelöst
+      {#if solved < ALL_LEVELS.length}<small>({solved} von {ALL_LEVELS.length} verschiedenen)</small>{:else}<small>(alle {ALL_LEVELS.length} geschafft!)</small>{/if}
+    </span>
   </header>
 
   <section class="worlds">

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { CONNECTS, type ElementId } from '../world/elements';
 import { at, mesh, seeded } from './materials';
-import { quarterTurns } from '../world/random';
 
 /** Kantenlänge eines Feldes in der 3D-Welt */
 export const S = 2;
@@ -27,6 +26,8 @@ export interface Ctx {
   y: number;
   /** Zeichen des Nachbarfeldes */
   at: (x: number, y: number) => string;
+  /** Drehung aus dem Bauplatz: Vierteldrehungen im Uhrzeigersinn (von oben gesehen) */
+  turn: number;
 }
 
 /** Satteldach als dreieckiges Prisma (First entlang X) */
@@ -56,7 +57,8 @@ const FLOWER_COLORS = ['#ff6b9a', '#ffd23f', '#ffffff', '#b07cff', '#ff8c42', '#
 export function buildElement(id: ElementId, c: Ctx): THREE.Object3D | null {
   const r = (k: number) => seeded(c.x, c.y, k);
   const g = new THREE.Group();
-  const turn = () => (g.rotation.y = quarterTurns(c.x, c.y) * (Math.PI / 2));
+  // Im Uhrzeigersinn von oben = negative Drehung um die y-Achse (passt zum Bild im Bauplatz)
+  const turn = () => (g.rotation.y = -c.turn * (Math.PI / 2));
 
   switch (id) {
     case '.':
@@ -235,6 +237,7 @@ export function buildElement(id: ElementId, c: Ctx): THREE.Object3D | null {
       g.add(at(mesh(G.cyl(0.04, 0.04, 0.35, 6), '#9aa3ad'), 0.16, 1.15, 0).rotateZ(Math.PI / 2));
       const jet = mesh(G.cyl(0.025, 0.03, 0.65, 6), '#9fd3ff', { opacity: 0.7 });
       g.add(at(jet, 0.33, 0.8, 0));
+      turn();
       return g;
     }
     case 'K': {
@@ -255,36 +258,13 @@ export function buildElement(id: ElementId, c: Ctx): THREE.Object3D | null {
       };
       bale(-0.15, -0.3, 0);
       if (r(1) < 0.6) bale(0.3, 0.45, 0.4);
+      turn();
       return g;
     }
-    case 'C': {
-      // Appenzeller Kuh, braun mit weißen Flecken und Glocke
-      const cow = new THREE.Group();
-      cow.add(at(mesh(G.box(0.55, 0.5, 1.05), '#8d5a3b'), 0, 0.78, 0));
-      cow.add(at(mesh(G.box(0.57, 0.3, 0.35), '#f4efe6'), 0, 0.8, 0.12));
-      const head = new THREE.Group();
-      cow.add(at(head, 0, 0.98, 0.6));
-      head.add(mesh(G.box(0.32, 0.32, 0.34), '#8d5a3b'));
-      head.add(at(mesh(G.box(0.26, 0.18, 0.12), '#f1c7b4'), 0, -0.08, 0.2));
-      head.add(at(mesh(G.box(0.1, 0.18, 0.02), '#f4efe6', { shadow: false }), 0, 0.05, 0.175));
-      for (const s of [-1, 1]) {
-        const horn = mesh(G.cone(0.035, 0.16, 6), '#f4efe6');
-        horn.rotation.z = -s * 0.8;
-        head.add(at(horn, s * 0.2, 0.19, 0));
-        head.add(at(mesh(G.box(0.14, 0.06, 0.08), '#6d4630'), s * 0.21, 0.08, -0.04));
-        head.add(at(mesh(G.sphere(0.025), '#1a1a1a', { shadow: false }), s * 0.1, 0.06, 0.17));
-      }
-      cow.add(at(mesh(G.cyl(0.07, 0.09, 0.12, 10), '#e0b33a'), 0, 0.6, 0.55));
-      for (const sx of [-0.18, 0.18]) for (const sz of [-0.38, 0.38]) cow.add(at(mesh(G.box(0.11, 0.53, 0.11), '#8d5a3b'), sx, 0.265, sz));
-      cow.add(at(mesh(G.sphere(0.09), '#f1c7b4'), 0, 0.5, -0.2));
-      const tail = mesh(G.cyl(0.02, 0.02, 0.5, 4), '#8d5a3b');
-      tail.rotation.x = 0.3;
-      cow.add(at(tail, 0, 0.75, -0.55));
-      g.add(cow);
-      g.rotation.y = r(3) * Math.PI * 2;
-      g.userData.cowHead = head;
-      return g;
-    }
+    case 'C':
+    case 'O':
+    case 'J':
+      return null; // Tiere baut animals.ts, sie laufen herum
   }
   return null;
 }

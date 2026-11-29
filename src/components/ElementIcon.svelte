@@ -117,6 +117,18 @@
   <ellipse cx="0" cy="-42" rx="8" ry="5" fill="#f1c7b4" />
   <path d="M-12 -40 l-8 -6 M12 -40 l8 -6" stroke="#f4efe6" stroke-width="4" stroke-linecap="round" />
   <circle cx="0" cy="-24" r="4" fill="#e0b33a" />
+{:else if id === 'O'}
+  <ellipse cx="0" cy="-34" rx="9" ry="11" fill="#3b3330" />
+  {#each [[-12, -14], [12, -14], [-14, 4], [14, 4], [-10, 20], [10, 20], [0, -2], [0, 14]] as [x, y]}
+    <circle cx={x} cy={y} r="13" fill="#f6f1e7" stroke="#ddd3c2" stroke-width="2" />
+  {/each}
+  <path d="M-9 -36 l-9 -2 M9 -36 l9 -2" stroke="#3b3330" stroke-width="5" stroke-linecap="round" />
+{:else if id === 'J'}
+  <ellipse cx="0" cy="6" rx="17" ry="21" fill="#fbfaf6" stroke="#ddd5c6" stroke-width="2" />
+  <circle cx="0" cy="-20" r="10" fill="#fbfaf6" stroke="#ddd5c6" stroke-width="2" />
+  <path d="M-4 -28 q4 -9 8 0" fill="#d8322b" />
+  <path d="M-4 -30 L0 -38 L4 -30 Z" fill="#f2a53a" />
+  <path d="M-8 26 l8 8 l8 -8" fill="#c9b99a" />
 {:else if id === 'start'}
   <circle r="40" fill="rgba(255,255,255,0.4)" />
 {/if}
