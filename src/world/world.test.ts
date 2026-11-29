@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blocked, createWorld, moveStart, pickSpawn, place, reachable, sampleWorld, sanitize, slide } from './world';
+import { blocked, createWorld, moveStart, pickSpawn, place, reachable, rotate, sampleWorld, sanitize, slide, turnAt } from './world';
+import { spawnAnimals } from './animals';
 import { ELEMENTS } from './elements';
 
 describe('Welt bauen', () => {
@@ -30,7 +31,39 @@ describe('Welt bauen', () => {
   });
 });
 
+describe('Drehen', () => {
+  it('setzt Gegenstände mit Drehung und dreht sie weiter', () => {
+    const w = createWorld('klein');
+    expect(place(w, 2, 2, 'H', 1)).toBe(true);
+    expect(turnAt(w, 2, 2)).toBe(1);
+    expect(place(w, 2, 2, 'H', 1)).toBe(false);
+    expect(place(w, 2, 2, 'H', 3)).toBe(true);
+    expect(turnAt(w, 2, 2)).toBe(3);
+    expect(rotate(w, 2, 2)).toBe(true);
+    expect(turnAt(w, 2, 2)).toBe(0);
+    expect(rotate(w, 4, 4)).toBe(false);
+    expect(turnAt(w, 4, 4)).toBe(0);
+  });
+  it('Drehung bleibt beim Speichern erhalten', () => {
+    const w = createWorld('klein');
+    place(w, 1, 1, 'K', 2);
+    const back = sanitize(JSON.parse(JSON.stringify(w)));
+    expect(back && turnAt(back, 1, 1)).toBe(2);
+  });
+  it('alte Welten ohne Drehung laden mit Drehung 0', () => {
+    const w = sampleWorld();
+    const back = sanitize({ ...w, turns: undefined });
+    expect(back && turnAt(back, 2, 2)).toBe(0);
+  });
+});
+
 describe('Beispielwelt', () => {
+  it('hat Kühe, Schafe und Hühner, das Schafgehege ist zu', () => {
+    const animals = spawnAnimals(sampleWorld(), () => 0.5);
+    expect(new Set(animals.map((a) => a.kind))).toEqual(new Set(['C', 'O', 'J']));
+    const pen = animals.find((a) => Math.floor(a.x) === 11 && Math.floor(a.y) === 9)!;
+    expect(pen.pasture.size).toBe(3);
+  });
   it('alle Zeilen gleich lang, Findus steht frei', () => {
     const w = sampleWorld();
     expect(new Set(w.rows.map((r) => r.length)).size).toBe(1);

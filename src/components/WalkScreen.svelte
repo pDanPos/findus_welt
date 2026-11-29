@@ -175,8 +175,8 @@
   <header>
     <button class="round" onclick={onhome} aria-label="Zur Startseite"><Icon name="home" /></button>
     <button class="round" onclick={() => onedit(world.id)} aria-label="Welt umbauen"><Icon name="hammer" /></button>
-    <span class="pill">🦴 {solved} / {ALL_LEVELS.length}</span>
-    <span class="pill tier" style="--c:{tierOf(upcoming.id).color}">Nächstes Rätsel: {tierOf(upcoming.id).name}</span>
+    <span class="pill" title="Gelöste Rätsel">🦴 {store.total}{#if solved < ALL_LEVELS.length}<small class="of">&nbsp;· {solved}/{ALL_LEVELS.length}</small>{/if}</span>
+    <span class="pill tier" style="--c:{tierOf(upcoming.id).color}">{solved < ALL_LEVELS.length ? `Nächstes Rätsel: ${tierOf(upcoming.id).name}` : `Bonus-Rätsel: ${tierOf(upcoming.id).name}`}</span>
     <button class="round" class:on={store.voice} onclick={() => { store.voice = !store.voice; save(); }} aria-label="Findus spricht">
       <Icon name={store.voice ? 'speaker' : 'mute'} />
     </button>
@@ -247,6 +247,10 @@
   }
   .tier {
     box-shadow: inset 6px 0 0 var(--c);
+  }
+  .of {
+    opacity: 0.75;
+    font-weight: 600;
   }
   .compass {
     position: absolute;
