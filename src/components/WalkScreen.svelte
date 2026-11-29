@@ -7,6 +7,7 @@
   import { solve, solvedIds, store, save } from '../lib/store.svelte';
   import { WalkScene } from '../three/scene';
   import { stickFromDrag, type Stick } from '../world/steer';
+  import { pinchZoom } from '../world/zoom';
   import type { WorldMap } from '../world/world';
   import Icon from './Icon.svelte';
   import Minigame from './Minigame.svelte';
@@ -66,10 +67,13 @@
       }
     };
     const tick = setInterval(() => (compass = scene && !level ? scene.nearestQuestion() : null), 120);
+    const noGesture = (e: Event) => e.preventDefault();
+    document.addEventListener('gesturestart', noGesture);
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
     return () => {
       clearInterval(tick);
+      document.removeEventListener('gesturestart', noGesture);
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
       scene?.dispose();
@@ -112,6 +116,35 @@
     sync();
   }
 
+  // Zwei Finger auf der 3D-Welt: auseinanderziehen = hineinzoomen, zusammenziehen = herauszoomen
+  const fingers = new Map<number, { x: number; y: number }>();
+  let pinch: { d0: number; z0: number } | null = null;
+  const spread = () => {
+    const [a, b] = [...fingers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  function touchDown(e: PointerEvent) {
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try {
+      (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    } catch {
+      // ohne Capture geht es auch, solange der Finger auf der Welt bleibt
+    }
+    if (fingers.size === 2 && scene) pinch = { d0: spread(), z0: scene.zoom };
+  }
+  function touchMove(e: PointerEvent) {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && fingers.size === 2 && scene) scene.zoom = pinchZoom(pinch.z0, pinch.d0, spread());
+  }
+  function touchUp(e: PointerEvent) {
+    fingers.delete(e.pointerId);
+    if (fingers.size < 2) pinch = null;
+  }
+  function wheel(e: WheelEvent) {
+    if (scene) scene.zoom = scene.zoom * Math.exp(e.deltaY * 0.0015);
+  }
+
   function bark() {
     sound.bark();
     scene?.bark();
@@ -130,7 +163,14 @@
 </script>
 
 <main>
-  <canvas bind:this={canvas}></canvas>
+  <canvas
+    bind:this={canvas}
+    onpointerdown={touchDown}
+    onpointermove={touchMove}
+    onpointerup={touchUp}
+    onpointercancel={touchUp}
+    onwheel={wheel}
+  ></canvas>
 
   <header>
     <button class="round" onclick={onhome} aria-label="Zur Startseite"><Icon name="home" /></button>

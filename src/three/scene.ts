@@ -5,6 +5,7 @@ import { createFindus, type Findus } from './findus';
 import { at, mesh, seeded } from './materials';
 import { buildElement, S } from './models';
 import { angleDiff, steer, type Stick } from '../world/steer';
+import { cameraOffset, clampZoom } from '../world/zoom';
 
 export type { Stick as Input } from '../world/steer';
 
@@ -210,9 +211,23 @@ export class WalkScene {
     this.findus.root.rotation.y = this.heading;
   }
 
+  /** 1 = normal, größer = weiter weg (Überblick), kleiner = näher dran */
+  private zoomLevel = 1;
+  get zoom() {
+    return this.zoomLevel;
+  }
+  set zoom(z: number) {
+    this.zoomLevel = clampZoom(z);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = 28 * Math.max(1, this.zoomLevel);
+    fog.far = 70 * Math.max(1, this.zoomLevel);
+    this.camera.far = 200 * Math.max(1, this.zoomLevel);
+    this.camera.updateProjectionMatrix();
+  }
+
   private cameraTarget(): THREE.Vector3 {
-    const back = 5.6;
-    return new THREE.Vector3(this.pos.x * S - Math.sin(this.camYaw) * back, 3.9, this.pos.y * S - Math.cos(this.camYaw) * back);
+    const { back, height } = cameraOffset(this.zoomLevel);
+    return new THREE.Vector3(this.pos.x * S - Math.sin(this.camYaw) * back, height, this.pos.y * S - Math.cos(this.camYaw) * back);
   }
 
   private spawn() {
@@ -301,7 +316,8 @@ export class WalkScene {
     const target = this.cameraTarget();
     this.camPos.lerp(target, 1 - Math.exp(-dt * 4));
     this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.pos.x * S + Math.sin(this.camYaw) * 1.5, 0.9, this.pos.y * S + Math.cos(this.camYaw) * 1.5);
+    const ahead = cameraOffset(this.zoomLevel).ahead;
+    this.camera.lookAt(this.pos.x * S + Math.sin(this.camYaw) * ahead, 0.9, this.pos.y * S + Math.cos(this.camYaw) * ahead);
   }
 
   private loop = () => {
