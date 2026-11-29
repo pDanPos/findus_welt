@@ -17,7 +17,8 @@ Funkis Welten, bei dem Findus Knochen ausgräbt. Die Rätsel werden Schritt für
   rotem Halsband und geringelter Rute. Er läuft, wedelt und hüpft beim „Wuff!“. Die Kamera folgt von hinten.
   **Steuerung am unteren Rand:** ein Joystick (Kreis mit großem Punkt). Den Punkt in eine Richtung ziehen,
   und Findus läuft dorthin, so wie man es auf dem Bildschirm sieht; je weiter gezogen, desto schneller.
-  Die Kamera dreht sich gemächlich hinter Findus. Dazu der Wuff-Knopf. Am Computer gehen auch
+  Die Kamera dreht sich gemächlich hinter Findus. Dazu der Wuff-Knopf. **Zoomen** mit zwei Fingern
+  (auseinander = näher, zusammen = Überblick von oben) oder mit dem Mausrad. Am Computer gehen auch
   Pfeiltasten/WASD und die Leertaste.
 - **„?“:** Bis zu drei gleichzeitig, ein neues alle paar Sekunden, am liebsten vor Findus und immer auf einem
   Feld, das er erreichen kann. Ein Wegweiser oben zeigt die Richtung zum nächsten „?“.
