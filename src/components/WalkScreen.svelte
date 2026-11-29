@@ -5,7 +5,8 @@
   import type { LevelDef } from '../engine/types';
   import { sound } from '../lib/sound';
   import { solve, solvedIds, store, save } from '../lib/store.svelte';
-  import { WalkScene, type Input } from '../three/scene';
+  import { WalkScene } from '../three/scene';
+  import { stickFromDrag, type Stick } from '../world/steer';
   import type { WorldMap } from '../world/world';
   import Icon from './Icon.svelte';
   import Minigame from './Minigame.svelte';
@@ -17,7 +18,12 @@
   let level: LevelDef | null = $state.raw(null);
   let compass: { angle: number; dist: number } | null = $state(null);
   let error = $state('');
-  let held: Input = $state({ forward: false, back: false, left: false, right: false });
+  type Key = 'up' | 'down' | 'left' | 'right';
+  const held: Record<Key, boolean> = { up: false, down: false, left: false, right: false };
+  /** Position des Joystick-Punkts (-1 bis 1, oben positiv) */
+  let stick: Stick = $state({ x: 0, y: 0 });
+  let dragging = $state(false);
+  let base: HTMLDivElement | undefined = $state();
   let solved = $derived(ALL_LEVELS.filter((l) => store.stars[l.id]).length);
   let upcoming = $derived(nextLevel(Object.keys(store.stars), store.last, () => 0));
 
@@ -32,11 +38,11 @@
       error = 'Die 3D-Welt kann auf diesem Gerät leider nicht angezeigt werden.';
       console.error(e);
     }
-    const keys: Record<string, keyof Input> = {
-      ArrowUp: 'forward',
-      KeyW: 'forward',
-      ArrowDown: 'back',
-      KeyS: 'back',
+    const keys: Record<string, Key> = {
+      ArrowUp: 'up',
+      KeyW: 'up',
+      ArrowDown: 'down',
+      KeyS: 'down',
       ArrowLeft: 'left',
       KeyA: 'left',
       ArrowRight: 'right',
@@ -48,7 +54,7 @@
       const k = keys[e.code];
       if (k) {
         held[k] = true;
-        sync();
+        fromKeys();
         e.preventDefault();
       }
     };
@@ -56,7 +62,7 @@
       const k = keys[e.code];
       if (k) {
         held[k] = false;
-        sync();
+        fromKeys();
       }
     };
     const tick = setInterval(() => (compass = scene && !level ? scene.nearestQuestion() : null), 120);
@@ -72,24 +78,39 @@
   });
 
   function sync() {
-    if (scene) scene.input = { ...held };
+    if (scene) scene.input = { ...stick };
   }
 
-  // Knöpfe unten: gedrückt halten = laufen. Mehrere Finger gleichzeitig gehen (z.B. vor und links).
-  function press(k: keyof Input) {
-    return {
-      down: (e: PointerEvent) => {
-        (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-        held[k] = true;
-        sync();
-      },
-      up: () => {
-        held[k] = false;
-        sync();
-      },
-    };
+  function fromKeys() {
+    if (dragging) return;
+    const x = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+    const y = (held.up ? 1 : 0) - (held.down ? 1 : 0);
+    const len = Math.hypot(x, y) || 1;
+    stick = { x: x / len, y: y / len };
+    sync();
   }
-  const pads = (['left', 'forward', 'back', 'right'] as const).map((k) => ({ k, ...press(k) }));
+
+  // Joystick: Punkt in der Mitte festhalten und in die gewünschte Richtung ziehen
+  function drag(e: PointerEvent) {
+    if (!base) return;
+    const r = base.getBoundingClientRect();
+    stick = stickFromDrag(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), r.width * 0.32);
+    sync();
+  }
+  function stickDown(e: PointerEvent) {
+    if (level) return;
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    dragging = true;
+    drag(e);
+  }
+  function stickMove(e: PointerEvent) {
+    if (dragging) drag(e);
+  }
+  function stickUp() {
+    dragging = false;
+    stick = { x: 0, y: 0 };
+    sync();
+  }
 
   function bark() {
     sound.bark();
@@ -103,7 +124,7 @@
       save();
     }
     level = null;
-    held = { forward: false, back: false, left: false, right: false };
+    stickUp();
     scene?.resume();
   }
 </script>
@@ -132,28 +153,22 @@
   {#if error}<p class="error">{error}</p>{/if}
 
   <nav class="controls" aria-label="Steuerung">
-    <div class="pad">
-      {#each pads as p (p.k)}
-        <button
-          class="arrow {p.k}"
-          class:held={held[p.k]}
-          aria-label={{ left: 'Nach links drehen', forward: 'Vorwärts', back: 'Rückwärts', right: 'Nach rechts drehen' }[p.k]}
-          onpointerdown={p.down}
-          onpointerup={p.up}
-          onpointercancel={p.up}
-          onlostpointercapture={p.up}
-          oncontextmenu={(e) => e.preventDefault()}
-        >
-          <svg viewBox="-30 -30 60 60" aria-hidden="true">
-            {#if p.k === 'left' || p.k === 'right'}
-              <path d={p.k === 'left' ? 'M14 16 A18 18 0 0 0 -6 -12' : 'M-14 16 A18 18 0 0 1 6 -12'} stroke="currentColor" stroke-width="7" fill="none" stroke-linecap="round" />
-              <path d={p.k === 'left' ? 'M-18 -12 L0 -22 L-2 0 Z' : 'M18 -12 L0 -22 L2 0 Z'} fill="currentColor" />
-            {:else}
-              <path d="M0 -20 L18 4 H7 V20 H-7 V4 H-18 Z" fill="currentColor" transform={p.k === 'back' ? 'rotate(180)' : ''} />
-            {/if}
-          </svg>
-        </button>
-      {/each}
+    <div
+      class="stick"
+      class:active={dragging}
+      bind:this={base}
+      role="slider"
+      aria-label="Findus bewegen: Punkt in eine Richtung ziehen"
+      aria-valuenow={0}
+      tabindex="-1"
+      onpointerdown={stickDown}
+      onpointermove={stickMove}
+      onpointerup={stickUp}
+      onpointercancel={stickUp}
+      onlostpointercapture={stickUp}
+      oncontextmenu={(e) => e.preventDefault()}
+    >
+      <span class="knob" style="transform: translate({stick.x * 70}%, {-stick.y * 70}%)"></span>
     </div>
     <button class="bark" onclick={bark}>Wuff!</button>
   </nav>
@@ -247,35 +262,33 @@
     gap: 24px;
     pointer-events: none;
   }
-  .pad {
-    display: flex;
-    gap: 12px;
-    padding: 10px;
-    border-radius: 999px;
-    background: rgba(0, 0, 0, 0.25);
-    pointer-events: auto;
-  }
-  .arrow {
-    width: 84px;
-    height: 84px;
+  .stick {
+    position: relative;
+    width: 170px;
+    height: 170px;
     border-radius: 50%;
-    border: 0;
-    background: rgba(255, 255, 255, 0.88);
-    color: #2f6b3a;
-    padding: 16px;
+    background: rgba(255, 255, 255, 0.28);
+    border: 5px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25), inset 0 0 0 10px rgba(0, 0, 0, 0.08);
+    pointer-events: auto;
     touch-action: none;
-    box-shadow: 0 5px 0 rgba(0, 0, 0, 0.25);
+    display: grid;
+    place-items: center;
   }
-  .arrow.forward,
-  .arrow.back {
+  .knob {
+    width: 46%;
+    height: 46%;
+    border-radius: 50%;
     background: #ffffff;
-    color: #1e8a45;
+    box-shadow: 0 5px 0 rgba(0, 0, 0, 0.25);
+    border: 5px solid #3ecf6e;
+    transition: transform 0.15s ease-out;
+    pointer-events: none;
   }
-  .arrow.held {
-    transform: translateY(3px);
-    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  .stick.active .knob {
+    transition: none;
     background: var(--sun);
-    color: #5a3a00;
+    border-color: #e09a00;
   }
   .bark {
     pointer-events: auto;
@@ -294,11 +307,13 @@
     transform: translateY(3px);
   }
   @media (max-width: 560px) {
-    .arrow,
+    .stick {
+      width: 140px;
+      height: 140px;
+    }
     .bark {
       width: 66px;
       height: 66px;
-      padding: 12px;
     }
     .controls {
       gap: 10px;

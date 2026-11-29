@@ -15,8 +15,10 @@ Funkis Welten, bei dem Findus Knochen ausgräbt. Die Rätsel werden Schritt für
   stellt man den Startplatz um. Rückgängig, Alles wegräumen, Name der Welt.
 - **3D-Rundgang** (three.js): Findus mit schwarzem Fell, weißer Blesse, Brust und Pfoten, braunen Abzeichen,
   rotem Halsband und geringelter Rute. Er läuft, wedelt und hüpft beim „Wuff!“. Die Kamera folgt von hinten.
-  **Steuerung am unteren Rand:** drehen links, vorwärts, rückwärts, drehen rechts (gedrückt halten, mehrere
-  Finger gleichzeitig gehen) und der Wuff-Knopf. Am Computer gehen auch Pfeiltasten/WASD und die Leertaste.
+  **Steuerung am unteren Rand:** ein Joystick (Kreis mit großem Punkt). Den Punkt in eine Richtung ziehen,
+  und Findus läuft dorthin, so wie man es auf dem Bildschirm sieht; je weiter gezogen, desto schneller.
+  Die Kamera dreht sich gemächlich hinter Findus. Dazu der Wuff-Knopf. Am Computer gehen auch
+  Pfeiltasten/WASD und die Leertaste.
 - **„?“:** Bis zu drei gleichzeitig, ein neues alle paar Sekunden, am liebsten vor Findus und immer auf einem
   Feld, das er erreichen kann. Ein Wegweiser oben zeigt die Richtung zum nächsten „?“.
 - **Mini-Games:** Jedes „?“ öffnet das erste noch ungelöste Rätsel. Reihenfolge:

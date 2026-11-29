@@ -4,13 +4,9 @@ import { blocked, cell, height, pickSpawn, slide, width, type Pos, type WorldMap
 import { createFindus, type Findus } from './findus';
 import { at, mesh, seeded } from './materials';
 import { buildElement, S } from './models';
+import { angleDiff, steer, type Stick } from '../world/steer';
 
-export interface Input {
-  forward: boolean;
-  back: boolean;
-  left: boolean;
-  right: boolean;
-}
+export type { Stick as Input } from '../world/steer';
 
 interface Marker {
   tile: Pos;
@@ -22,7 +18,6 @@ interface Marker {
 const MAX_MARKERS = 3;
 const SPAWN_EVERY = 5;
 const SPEED = 2.1; // Felder pro Sekunde
-const TURN = 2.5; // Bogenmaß pro Sekunde
 const RADIUS = 0.32; // Findus in Feldern
 
 function questionTexture(): THREE.Texture {
@@ -64,11 +59,13 @@ export class WalkScene {
   private paused = false;
   private pos: Pos;
   private heading = Math.PI; // schaut nach „oben“ auf der Karte
+  /** Blickrichtung der Kamera; folgt Findus langsam, damit der Joystick sich nicht unter dem Finger verdreht */
+  private camYaw = Math.PI;
   private camPos = new THREE.Vector3();
   private cows: THREE.Object3D[] = [];
   private water: THREE.Mesh[] = [];
   private ro: ResizeObserver;
-  input: Input = { forward: false, back: false, left: false, right: false };
+  input: Stick = { x: 0, y: 0 };
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -82,6 +79,7 @@ export class WalkScene {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.pos = { x: world.start.x + 0.5, y: world.start.y + 0.5 };
     this.heading = this.bestHeading();
+    this.camYaw = this.heading;
 
     this.buildWorld();
     this.findus = createFindus();
@@ -214,7 +212,7 @@ export class WalkScene {
 
   private cameraTarget(): THREE.Vector3 {
     const back = 5.6;
-    return new THREE.Vector3(this.pos.x * S - Math.sin(this.heading) * back, 3.9, this.pos.y * S - Math.cos(this.heading) * back);
+    return new THREE.Vector3(this.pos.x * S - Math.sin(this.camYaw) * back, 3.9, this.pos.y * S - Math.cos(this.camYaw) * back);
   }
 
   private spawn() {
@@ -257,9 +255,16 @@ export class WalkScene {
     this.time += dt;
     const i = this.input;
     if (!this.paused) {
-      const turn = (i.left ? 1 : 0) - (i.right ? 1 : 0);
-      this.heading += turn * TURN * dt;
-      const move = (i.forward ? 1 : 0) - (i.back ? 0.6 : 0);
+      const prev = this.heading;
+      const st = steer(this.heading, this.camYaw, i, dt);
+      this.heading = st.heading;
+      const move = st.speed;
+      const turn = Math.abs(angleDiff(prev, this.heading)) > 1e-4;
+      // Kamera dreht sich gemächlich hinter Findus, wenn er vom Betrachter weg läuft.
+      // Läuft er zur Seite, bleibt sie fast stehen, sonst würde Findus beim Seitwärtsziehen im Kreis laufen.
+      const len = Math.hypot(i.x, i.y);
+      const ahead = len > 0 ? Math.max(0.12, i.y / len) : 0;
+      if (move > 0.05) this.camYaw += angleDiff(this.camYaw, this.heading) * Math.min(1, dt * 1.4 * move * ahead);
       if (move) {
         const to = { x: this.pos.x + Math.sin(this.heading) * move * SPEED * dt, y: this.pos.y + Math.cos(this.heading) * move * SPEED * dt };
         this.pos = slide(this.world, this.pos, to, RADIUS);
@@ -296,7 +301,7 @@ export class WalkScene {
     const target = this.cameraTarget();
     this.camPos.lerp(target, 1 - Math.exp(-dt * 4));
     this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.pos.x * S + Math.sin(this.heading) * 1.5, 0.9, this.pos.y * S + Math.cos(this.heading) * 1.5);
+    this.camera.lookAt(this.pos.x * S + Math.sin(this.camYaw) * 1.5, 0.9, this.pos.y * S + Math.cos(this.camYaw) * 1.5);
   }
 
   private loop = () => {
@@ -310,7 +315,7 @@ export class WalkScene {
   /** Nach dem Mini-Game weiterlaufen */
   resume() {
     this.paused = false;
-    this.input = { forward: false, back: false, left: false, right: false };
+    this.input = { x: 0, y: 0 };
     this.lastSpawn = this.time;
     this.clock.update();
   }
@@ -319,7 +324,7 @@ export class WalkScene {
     this.findus.jump();
   }
 
-  /** Richtung zum nächsten „?“, relativ zur Blickrichtung (0 = geradeaus, positiv = links), und Abstand in Feldern */
+  /** Richtung zum nächsten „?“, relativ zur Kamera (0 = geradeaus, positiv = links), und Abstand in Feldern */
   nearestQuestion(): { angle: number; dist: number } | null {
     let best: { angle: number; dist: number } | null = null;
     for (const m of this.markers) {
@@ -327,7 +332,7 @@ export class WalkScene {
       const dy = m.tile.y + 0.5 - this.pos.y;
       const dist = Math.hypot(dx, dy);
       if (best && dist >= best.dist) continue;
-      let angle = Math.atan2(dx, dy) - this.heading;
+      let angle = Math.atan2(dx, dy) - this.camYaw;
       angle = Math.atan2(Math.sin(angle), Math.cos(angle));
       best = { angle, dist };
     }
