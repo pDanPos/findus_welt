@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONNECTS, type ElementId } from '../world/elements';
 import { at, mesh, seeded } from './materials';
+import { quarterTurns } from '../world/random';
 
 /** Kantenlänge eines Feldes in der 3D-Welt */
 export const S = 2;
@@ -55,7 +56,7 @@ const FLOWER_COLORS = ['#ff6b9a', '#ffd23f', '#ffffff', '#b07cff', '#ff8c42', '#
 export function buildElement(id: ElementId, c: Ctx): THREE.Object3D | null {
   const r = (k: number) => seeded(c.x, c.y, k);
   const g = new THREE.Group();
-  const turn = () => (g.rotation.y = Math.floor(r(9) * 4) * (Math.PI / 2));
+  const turn = () => (g.rotation.y = quarterTurns(c.x, c.y) * (Math.PI / 2));
 
   switch (id) {
     case '.':

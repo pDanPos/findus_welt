@@ -1,3 +1,4 @@
+import { pushOut } from './collision';
 import { isElement, isSolid, type ElementId } from './elements';
 
 export interface Pos {
@@ -124,26 +125,23 @@ export function pickSpawn(w: WorldMap, player: Pos, taken: Pos[], rnd: () => num
 }
 
 /**
- * Bewegt einen Kreis (Findus, Radius r in Feldern) und lässt ihn an festen Feldern entlanggleiten.
+ * Bewegt einen Kreis (Findus, Radius r in Feldern) und lässt ihn an Gegenständen entlanggleiten.
+ * Jeder Baustein hat seine eigene Form (siehe collision.ts), nicht das ganze Feld.
  * Positionen in Feld-Einheiten, (0,0) ist die obere linke Ecke der Karte.
  */
 export function slide(w: WorldMap, from: Pos, to: Pos, r: number): Pos {
-  const hits = (px: number, py: number) => {
-    for (let y = Math.floor(py - r); y <= Math.floor(py + r); y++) {
-      for (let x = Math.floor(px - r); x <= Math.floor(px + r); x++) {
-        if (!blocked(w, x, y)) continue;
-        const cx = Math.max(x, Math.min(px, x + 1));
-        const cy = Math.max(y, Math.min(py, y + 1));
-        if ((px - cx) ** 2 + (py - cy) ** 2 < r * r) return true;
-      }
-    }
-    return false;
-  };
-  let x = from.x;
-  let y = from.y;
-  if (!hits(to.x, y)) x = to.x;
-  if (!hits(x, to.y)) y = to.y;
-  return { x, y };
+  const at = (x: number, y: number) => cell(w, x, y);
+  // In kleinen Schritten, damit Findus auch bei Ruckeln nicht durch dünne Zäune rutscht
+  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (r * 0.5)));
+  let p = { ...from };
+  const dx = (to.x - from.x) / steps;
+  const dy = (to.y - from.y) / steps;
+  for (let k = 0; k < steps; k++) {
+    const out = pushOut(at, p.x + dx, p.y + dy, r);
+    if (out.stuck) break;
+    p = { x: out.x, y: out.y };
+  }
+  return p;
 }
 
 /** Prüft gespeicherte Daten und repariert, was nicht passt */
