@@ -70,16 +70,55 @@ describe('„?“ erscheinen', () => {
 });
 
 describe('Laufen', () => {
+  const R = 0.32;
   it('Findus gleitet an einer Mauer entlang', () => {
     const w = createWorld('Test', 'klein');
     place(w, 3, 2, 'M');
-    const p = slide(w, { x: 2.5, y: 2.5 }, { x: 2.8, y: 2.7 }, 0.35);
-    expect(p.x).toBe(2.5);
-    expect(p.y).toBeCloseTo(2.7);
+    const p = slide(w, { x: 2.5, y: 2.5 }, { x: 2.8, y: 2.7 }, R);
+    expect(p.x).toBeLessThan(2.75);
+    expect(p.y).toBeGreaterThan(2.65); // gleitet weiter in y
   });
   it('der Rand hält Findus auf', () => {
     const w = createWorld('Test', 'klein');
-    expect(slide(w, { x: 0.5, y: 0.5 }, { x: 0.2, y: 0.5 }, 0.35)).toEqual({ x: 0.5, y: 0.5 });
+    expect(slide(w, { x: 0.5, y: 0.5 }, { x: 0.1, y: 0.5 }, R).x).toBeGreaterThanOrEqual(R - 0.001);
+  });
+  it('an einer Laterne kann Findus im selben Feld vorbeilaufen', () => {
+    const w = createWorld('Test', 'klein');
+    place(w, 3, 2, 'L');
+    // Gerade nach rechts, knapp oberhalb der Laterne (die in der Feldmitte steht)
+    const p = slide(w, { x: 1.5, y: 2.05 }, { x: 5.5, y: 2.05 }, R);
+    expect(p.x).toBeCloseTo(5.5);
+  });
+  it('direkt auf die Laterne zu: Findus bleibt am Pfosten stehen, nicht am Feldrand', () => {
+    const w = createWorld('Test', 'klein');
+    place(w, 3, 2, 'L');
+    const p = slide(w, { x: 1.5, y: 2.5 }, { x: 5.5, y: 2.5 }, R);
+    expect(p.x).toBeGreaterThan(3.0);
+    expect(p.x).toBeLessThan(3.5);
+  });
+  it('am Baum gleitet Findus seitlich am Stamm vorbei', () => {
+    const w = createWorld('Test', 'klein');
+    place(w, 3, 2, 'T');
+    const p = slide(w, { x: 1.5, y: 2.4 }, { x: 5.5, y: 2.4 }, R);
+    expect(p.x).toBeGreaterThan(4);
+  });
+  it('Wasser sperrt das ganze Feld', () => {
+    const w = createWorld('Test', 'klein');
+    place(w, 3, 2, 'W');
+    const p = slide(w, { x: 1.5, y: 2.5 }, { x: 5.5, y: 2.5 }, R);
+    expect(p.x).toBeCloseTo(3 - R, 2);
+  });
+  it('durch eine Mauerreihe kommt Findus nicht hindurch, auch nicht schnell', () => {
+    const w = createWorld('Test', 'klein');
+    for (let x = 0; x < 12; x++) place(w, x, 3, 'Z');
+    const p = slide(w, { x: 5.5, y: 2.5 }, { x: 5.5, y: 5.5 }, R);
+    expect(p.y).toBeLessThan(3.5);
+  });
+  it('steckt Findus nach dem Umbauen in einem Gegenstand, wird er herausgeschoben', () => {
+    const w = createWorld('Test', 'klein');
+    place(w, 3, 2, 'R');
+    const p = slide(w, { x: 3.45, y: 2.5 }, { x: 3.45, y: 2.5 }, R);
+    expect(Math.hypot(p.x - 3.5, p.y - 2.5)).toBeGreaterThanOrEqual(0.3 + R - 0.01);
   });
 });
 
