@@ -5,7 +5,7 @@ import { at, mesh } from './materials';
 /** 3D-Modell eines Tiers, schaut entlang +Z. Beine und Kopf sind beweglich. */
 export interface AnimalModel {
   root: THREE.Group;
-  update(dt: number, moving: boolean): void;
+  update(dt: number, moving: boolean, asleep?: boolean): void;
 }
 
 const G = {
@@ -54,7 +54,7 @@ function cow() {
   const tail = mesh(G.cyl(0.02, 0.02, 0.5, 4), '#8d5a3b');
   tail.rotation.x = 0.3;
   body.add(at(tail, 0, 0.75, -0.55));
-  return { root, head, legs, swing: 0.45, rate: 7, graze: 0.35 };
+  return { root, body, head, legs, swing: 0.45, rate: 7, graze: 0.35 };
 }
 
 function sheep() {
@@ -88,7 +88,7 @@ function sheep() {
     [0.12, 0.2],
     [-0.12, -0.2],
   ].map(([x, z]) => leg(body, x, 0.42, z, 0.42, 0.08, '#2b2522'));
-  return { root, head, legs, swing: 0.5, rate: 8, graze: 0.4 };
+  return { root, body, head, legs, swing: 0.5, rate: 8, graze: 0.4 };
 }
 
 function chicken() {
@@ -115,12 +115,13 @@ function chicken() {
     [-0.05, 0],
     [0.05, 0],
   ].map(([x, z]) => leg(body, x, 0.14, z, 0.14, 0.02, '#ffb300'));
-  return { root, head, legs, swing: 0.7, rate: 16, graze: 0.8 };
+  return { root, body, head, legs, swing: 0.7, rate: 16, graze: 0.8 };
 }
 
 export function createAnimal(kind: AnimalKind): AnimalModel {
   const parts = kind === 'C' ? cow() : kind === 'O' ? sheep() : chicken();
-  const { root, head, legs, swing, rate, graze } = parts;
+  const { root, body, head, legs, swing, rate, graze } = parts;
+  let sleep = 0;
   root.traverse((o) => {
     if ((o as THREE.Mesh).isMesh) o.castShadow = true;
   });
@@ -130,8 +131,16 @@ export function createAnimal(kind: AnimalKind): AnimalModel {
   const headRest = head.rotation.x;
   return {
     root,
-    update(dt, moving) {
+    update(dt, moving, asleep = false) {
       t += dt;
+      // Schlafen: hinsetzen, Kopf einziehen
+      sleep = asleep ? Math.min(1, sleep + dt) : Math.max(0, sleep - dt * 2);
+      body.position.y = -sleep * 0.1;
+      if (sleep > 0) {
+        head.rotation.x = headRest + sleep * 0.5;
+        legs.forEach((l) => (l.rotation.x = 0));
+        return;
+      }
       if (moving) phase += dt * rate;
       const s = moving ? Math.sin(phase) * swing : 0;
       legs.forEach((l, k) => (l.rotation.x = k % 2 ? -s : s));

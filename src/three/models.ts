@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONNECTS, type ElementId } from '../world/elements';
+import { CONNECTS, gateAcross, type ElementId } from '../world/elements';
 import { at, mesh, seeded } from './materials';
 
 /** Kantenlänge eines Feldes in der 3D-Welt */
@@ -46,7 +46,9 @@ function roof(width: number, depth: number, height: number, color: string) {
 function window_(w: number, h: number) {
   const g = new THREE.Group();
   g.add(mesh(G.box(w + 0.08, h + 0.08, 0.04), '#6b4226'));
-  g.add(at(mesh(G.box(w, h, 0.05), '#a8d8ff'), 0, 0, 0.01));
+  const glass = at(mesh(G.box(w, h, 0.05), '#a8d8ff'), 0, 0, 0.01);
+  glass.userData.window = true;
+  g.add(glass);
   g.add(at(mesh(G.box(0.03, h, 0.06), '#6b4226'), 0, 0, 0.01));
   return g;
 }
@@ -226,7 +228,9 @@ export function buildElement(id: ElementId, c: Ctx): THREE.Object3D | null {
     case 'L': {
       g.add(at(mesh(G.cyl(0.05, 0.07, 1.5, 8), '#2f2f35'), 0, 0.75, 0));
       g.add(at(mesh(G.cyl(0.14, 0.16, 0.06, 8), '#2f2f35'), 0, 0.03, 0));
-      g.add(at(mesh(G.box(0.26, 0.32, 0.26), '#ffe27a', { glow: true }), 0, 1.65, 0));
+      const lamp = at(mesh(G.box(0.26, 0.32, 0.26), '#ffe27a', { glow: true }), 0, 1.65, 0);
+      lamp.userData.lamp = true;
+      g.add(lamp);
       g.add(at(mesh(G.cone(0.24, 0.18, 4), '#2f2f35', { flat: true }), 0, 1.9, 0));
       return g;
     }
@@ -259,6 +263,21 @@ export function buildElement(id: ElementId, c: Ctx): THREE.Object3D | null {
       bale(-0.15, -0.3, 0);
       if (r(1) < 0.6) bale(0.3, 0.45, 0.4);
       turn();
+      return g;
+    }
+    case 'Y': {
+      // Offenes Holztor zwischen zwei Pfosten; liegt quer zum Zaun
+      const leaf = new THREE.Group();
+      for (const h of [0.3, 0.62]) leaf.add(at(mesh(G.box(0.9, 0.09, 0.07), '#b98348'), 0.45, h, 0));
+      for (const x of [0.06, 0.45, 0.84]) leaf.add(at(mesh(G.box(0.08, 0.5, 0.07), '#b98348'), x, 0.46, 0));
+      const diag = mesh(G.box(0.95, 0.07, 0.06), '#a0703c');
+      diag.rotation.z = 0.36;
+      leaf.add(at(diag, 0.45, 0.46, 0));
+      leaf.position.x = -S / 2 + 0.12;
+      leaf.rotation.y = 1.15; // aufgeschwungen
+      g.add(leaf);
+      for (const s of [-1, 1]) g.add(at(mesh(G.box(0.16, 1.0, 0.16), '#7a4a24'), (s * S) / 2.1, 0.5, 0));
+      if (!gateAcross(c.at, c.x, c.y)) g.rotation.y = Math.PI / 2;
       return g;
     }
     case 'C':

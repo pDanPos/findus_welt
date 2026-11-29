@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spawnAnimals, stepAnimal } from './animals';
+import { isPenned, scare, spawnAnimals, stepAnimal } from './animals';
 import { createWorld, place } from './world';
 
 /** Kleiner fester Zufall, damit die Tests immer gleich laufen */
@@ -93,5 +93,52 @@ describe('Tiere', () => {
     const findus = { x: 6.2, y: 4.5, r: 0.32 };
     for (let k = 0; k < 100; k++) stepAnimal(hen, w, 1 / 20, [findus], r);
     expect(Math.hypot(hen.x - findus.x, hen.y - findus.y)).toBeGreaterThanOrEqual(0.32 + 0.12 - 0.01);
+  });
+
+  it('Findus treibt ein Schaf durch das Tor ins Gehege', () => {
+    const w = pen();
+    place(w, 4, 6, 'Y'); // Tor unten im Zaun
+    place(w, 4, 8, 'O');
+    const r = rng(3);
+    const [sheep] = spawnAnimals(w, r);
+    expect(isPenned(sheep, w)).toBe(false);
+    const events: string[] = [];
+    // Findus läuft hinter dem Schaf her, immer von unten
+    for (let k = 0; k < 400; k++) {
+      const findus = sheep.y > 5 ? { x: 4.5, y: sheep.y + 1.1 } : undefined;
+      const e = stepAnimal(sheep, w, 1 / 20, [], r, findus);
+      if (e) events.push(e);
+    }
+    expect(events).toContain('penned');
+    expect(isPenned(sheep, w)).toBe(true);
+    expect(sheep.y).toBeLessThan(6);
+    // Ohne Findus bleibt es drin, auch wenn das Tor offen ist
+    for (let k = 0; k < 2000; k++) stepAnimal(sheep, w, 1 / 20, [], r);
+    expect(sheep.y).toBeLessThan(6);
+  });
+
+  it('Bellen erschreckt Hühner und Schafe, die Kuh bleibt stehen', () => {
+    const w = createWorld('Hof', 'mittel');
+    place(w, 3, 3, 'J');
+    place(w, 4, 3, 'C');
+    const animals = spawnAnimals(w, rng(1));
+    for (const a of animals) scare(a, { x: 3.5, y: 4.5 });
+    const hen = animals.find((a) => a.kind === 'J')!;
+    const cow = animals.find((a) => a.kind === 'C')!;
+    const before = { hen: hen.y, cow: { ...cow } };
+    for (let k = 0; k < 10; k++) for (const a of animals) stepAnimal(a, w, 1 / 20, [], rng(2));
+    expect(hen.y).toBeLessThan(before.hen - 0.5);
+    expect(cow.flee).toBe(0);
+  });
+
+  it('schlafende Hühner bewegen sich nicht', () => {
+    const w = createWorld('Hof', 'mittel');
+    place(w, 3, 3, 'J');
+    const [hen] = spawnAnimals(w, rng(1));
+    hen.asleep = true;
+    scare(hen, { x: 3.5, y: 4 });
+    for (let k = 0; k < 100; k++) stepAnimal(hen, w, 1 / 20, [], rng(2), { x: 3.5, y: 4 });
+    expect(hen.x).toBe(3.5);
+    expect(hen.y).toBe(3.5);
   });
 });

@@ -82,6 +82,16 @@
   {:else}
     <circle r="7" fill="#8a5a2c" />
   {/if}
+{:else if id === 'Y'}
+  {@const across = links[0] || links[1] || !(links[2] || links[3])}
+  <g transform={across ? '' : 'rotate(90)'}>
+    <rect x="-50" y="-5" width="10" height="10" fill="#a0703c" />
+    <rect x="40" y="-5" width="10" height="10" fill="#a0703c" />
+    <rect x="-42" y="-9" width="14" height="18" rx="2" fill="#7a4a24" />
+    <rect x="28" y="-9" width="14" height="18" rx="2" fill="#7a4a24" />
+    <path d="M-32 0 L8 -34" stroke="#b98348" stroke-width="9" stroke-linecap="round" />
+    <path d="M-12 18 A40 40 0 0 0 -32 0" stroke="#ffffff" stroke-width="3" stroke-dasharray="4 5" fill="none" opacity="0.7" />
+  </g>
 {:else if id === 'H'}
   <rect x="-44" y="-40" width="88" height="80" rx="4" fill="#b5462e" />
   <rect x="-44" y="-40" width="88" height="40" rx="4" fill="#c85a3e" />

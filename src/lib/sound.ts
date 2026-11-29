@@ -28,6 +28,24 @@ function tone(freq: number, dur: number, type: OscillatorType = 'sine', delay = 
   o.stop(t + dur + 0.05);
 }
 
+/** Kurzes Rauschen (Platschen), durch einen Tiefpass */
+function noise(dur: number, cutoff: number, vol: number) {
+  const c = audio();
+  if (!c) return;
+  const buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const f = c.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = cutoff;
+  const g = c.createGain();
+  g.gain.value = vol;
+  src.connect(f).connect(g).connect(c.destination);
+  src.start();
+}
+
 export const sound = {
   tap: () => tone(660, 0.08, 'triangle', 0, 0.1),
   step: () => tone(420, 0.06, 'triangle', 0, 0.06),
@@ -42,6 +60,24 @@ export const sound = {
     tone(990, 0.2, 'triangle', 0.1);
   },
   win: () => [523, 659, 784, 1046].forEach((f, k) => tone(f, 0.25, 'triangle', k * 0.12, 0.16)),
+  splash: () => {
+    noise(0.25, 1800, 0.22);
+    tone(900, 0.12, 'sine', 0.02, 0.06, 400);
+  },
+  animal: (kind: 'C' | 'O' | 'J') => {
+    if (kind === 'C') {
+      // Muuh
+      tone(150, 0.9, 'sawtooth', 0, 0.1, 115);
+      tone(300, 0.9, 'triangle', 0, 0.05, 230);
+    } else if (kind === 'O') {
+      // Mäh, mit Zittern
+      for (let k = 0; k < 6; k++) tone(k % 2 ? 380 : 410, 0.1, 'sawtooth', k * 0.09, 0.07);
+    } else {
+      // Gack-gack-gaaack
+      [0, 0.12, 0.3].forEach((d, k) => tone(k === 2 ? 900 : 760, k === 2 ? 0.16 : 0.07, 'square', d, 0.05, k === 2 ? 650 : undefined));
+    }
+  },
+  herd: () => [392, 523, 659].forEach((f, k) => tone(f, 0.2, 'triangle', k * 0.1, 0.12)),
   bark: () => {
     tone(520, 0.09, 'sawtooth', 0, 0.16, 300);
     tone(560, 0.11, 'sawtooth', 0.16, 0.16, 280);

@@ -8,7 +8,8 @@
   import { WalkScene } from '../three/scene';
   import { stickFromDrag, type Stick } from '../world/steer';
   import { pinchZoom } from '../world/zoom';
-  import type { WorldMap } from '../world/world';
+  import { buryBone, type WorldMap } from '../world/world';
+  import type { DayTime, Weather } from '../three/atmosphere';
   import Icon from './Icon.svelte';
   import Minigame from './Minigame.svelte';
 
@@ -19,6 +20,40 @@
   let level: LevelDef | null = $state.raw(null);
   let compass: { angle: number; dist: number } | null = $state(null);
   let error = $state('');
+  let toast = $state('');
+  let toastTimer: ReturnType<typeof setTimeout>;
+  function say(t: string) {
+    toast = t;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = ''), 2800);
+  }
+  const NAMES = { C: 'Die Kuh', O: 'Das Schaf', J: 'Das Huhn' } as const;
+  const TIMES: { id: DayTime; icon: string; name: string }[] = [
+    { id: 'tag', icon: '☀️', name: 'Tag' },
+    { id: 'abend', icon: '🌇', name: 'Abend' },
+    { id: 'nacht', icon: '🌙', name: 'Nacht' },
+  ];
+  const WEATHER: { id: Weather; icon: string; name: string }[] = [
+    { id: 'sonne', icon: '🌤️', name: 'Schönes Wetter' },
+    { id: 'regen', icon: '🌧️', name: 'Regen' },
+    { id: 'schnee', icon: '❄️', name: 'Schnee' },
+  ];
+  const timeNow = $derived(TIMES.find((t) => t.id === store.time) ?? TIMES[0]);
+  const weatherNow = $derived(WEATHER.find((w) => w.id === store.weather) ?? WEATHER[0]);
+  function nextTime() {
+    const t = TIMES[(TIMES.indexOf(timeNow) + 1) % TIMES.length];
+    store.time = t.id;
+    save();
+    scene?.setTime(t.id);
+    say(t.name);
+  }
+  function nextWeather() {
+    const w = WEATHER[(WEATHER.indexOf(weatherNow) + 1) % WEATHER.length];
+    store.weather = w.id;
+    save();
+    scene?.setWeather(w.id);
+    say(w.name);
+  }
   type Key = 'up' | 'down' | 'left' | 'right';
   const held: Record<Key, boolean> = { up: false, down: false, left: false, right: false };
   /** Position des Joystick-Punkts (-1 bis 1, oben positiv) */
@@ -30,10 +65,22 @@
 
   onMount(() => {
     try {
-      scene = new WalkScene(canvas!, $state.snapshot(world) as WorldMap, () => {
-        sound.question();
-        level = nextLevel(solvedIds(), store.last);
-      });
+      scene = new WalkScene(
+        canvas!,
+        $state.snapshot(world) as WorldMap,
+        () => {
+          sound.question();
+          level = nextLevel(solvedIds(), store.last);
+        },
+        undefined,
+        (kind, penned) => {
+          if (penned) {
+            sound.herd();
+            say(`${NAMES[kind]} ist im Gehege!`);
+          } else say(`${NAMES[kind]} ist ausgebüxt!`);
+        },
+        { time: store.time, weather: store.weather },
+      );
       (window as unknown as { findus?: WalkScene }).findus = scene;
     } catch (e) {
       error = 'Die 3D-Welt kann auf diesem Gerät leider nicht angezeigt werden.';
@@ -151,6 +198,7 @@
   }
 
   function done(stars: number) {
+    const won = !!level && stars > 0;
     if (level && stars > 0) solve(level.id, stars);
     else if (level) {
       store.last = level.id;
@@ -159,6 +207,12 @@
     level = null;
     stickUp();
     scene?.resume();
+    // Zur Belohnung vergräbt Findus den Knochen hier; er bleibt in der Welt liegen
+    if (won && scene) {
+      buryBone(world, scene.dig());
+      save();
+      say('Findus vergräbt seinen Knochen!');
+    }
   }
 </script>
 
@@ -177,6 +231,8 @@
     <button class="round" onclick={() => onedit(world.id)} aria-label="Welt umbauen"><Icon name="hammer" /></button>
     <span class="pill" title="Gelöste Rätsel">🦴 {store.total}{#if solved < ALL_LEVELS.length}<small class="of">&nbsp;· {solved}/{ALL_LEVELS.length}</small>{/if}</span>
     <span class="pill tier" style="--c:{tierOf(upcoming.id).color}">{solved < ALL_LEVELS.length ? `Nächstes Rätsel: ${tierOf(upcoming.id).name}` : `Bonus-Rätsel: ${tierOf(upcoming.id).name}`}</span>
+    <button class="round sky" onclick={nextTime} aria-label="Tageszeit: {timeNow.name}">{timeNow.icon}</button>
+    <button class="round sky" onclick={nextWeather} aria-label="Wetter: {weatherNow.name}">{weatherNow.icon}</button>
     <button class="round" class:on={store.voice} onclick={() => { store.voice = !store.voice; save(); }} aria-label="Findus spricht">
       <Icon name={store.voice ? 'speaker' : 'mute'} />
     </button>
@@ -191,6 +247,7 @@
   {/if}
 
   {#if error}<p class="error">{error}</p>{/if}
+  {#if toast}<p class="toast" role="status">{toast}</p>{/if}
 
   <nav class="controls" aria-label="Steuerung">
     <div
@@ -242,8 +299,34 @@
   header > * {
     pointer-events: auto;
   }
-  header .round:last-child {
+  header .sky:nth-last-child(3) {
     margin-left: auto;
+  }
+  .sky {
+    font-size: 26px;
+    line-height: 1;
+  }
+  .toast {
+    position: absolute;
+    top: calc(var(--top) + 124px);
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    background: #fff;
+    color: var(--ink);
+    padding: 10px 18px;
+    border-radius: 16px;
+    font-weight: 800;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+    white-space: nowrap;
+    animation: pop 0.25s ease-out;
+  }
+  @keyframes pop {
+    from {
+      transform: translateX(-50%) scale(0.7);
+      opacity: 0;
+    }
   }
   .tier {
     box-shadow: inset 6px 0 0 var(--c);

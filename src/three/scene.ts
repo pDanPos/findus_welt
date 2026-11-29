@@ -6,7 +6,11 @@ import { at, mesh, seeded } from './materials';
 import { buildElement, S } from './models';
 import { angleDiff, steer, type Stick } from '../world/steer';
 import { cameraOffset, clampZoom } from '../world/zoom';
-import { SPEC, spawnAnimals, stepAnimal, type Animal } from '../world/animals';
+import { scare, SPEC, spawnAnimals, stepAnimal, type Animal } from '../world/animals';
+import type { AnimalKind } from '../world/elements';
+import { sound } from '../lib/sound';
+import { Atmosphere, type DayTime, type Weather } from './atmosphere';
+import { createBone } from './bones';
 import { pushOut } from '../world/collision';
 import { createAnimal, type AnimalModel } from './animals';
 
@@ -69,6 +73,13 @@ export class WalkScene {
   private animals: { a: Animal; model: AnimalModel }[] = [];
   private water: THREE.Mesh[] = [];
   private ro: ResizeObserver;
+  private hemi!: THREE.HemisphereLight;
+  private sun!: THREE.DirectionalLight;
+  private atmo: Atmosphere;
+  /** Findus ist beschäftigt (buddelt) und läuft so lange nicht */
+  private busy = 0;
+  private wet = false;
+  private splashes: { m: THREE.Mesh; t: number }[] = [];
   input: Stick = { x: 0, y: 0 };
 
   constructor(
@@ -76,6 +87,9 @@ export class WalkScene {
     private world: WorldMap,
     private onQuestion: () => void,
     private onStep?: () => void,
+    /** Ein Tier wurde in ein Gehege getrieben (true) oder ist herausgelaufen (false) */
+    private onHerd?: (kind: AnimalKind, penned: boolean) => void,
+    sky: { time: DayTime; weather: Weather } = { time: 'tag', weather: 'sonne' },
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -86,6 +100,11 @@ export class WalkScene {
     this.camYaw = this.heading;
 
     this.buildWorld();
+    (world.bones ?? []).forEach(([x, y], k) => this.scene.add(createBone(x, y, k)));
+    this.atmo = new Atmosphere(this.scene, this.hemi, this.sun, world);
+    this.atmo.time = sky.time;
+    this.atmo.weather = sky.weather;
+    this.atmo.jump();
     for (const a of spawnAnimals(world)) {
       const model = createAnimal(a.kind);
       this.scene.add(model.root);
@@ -135,8 +154,10 @@ export class WalkScene {
     this.scene.background = sky;
     this.scene.fog = new THREE.Fog(sky, 28, 70);
 
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#6b8f4e', 1.4));
+    this.hemi = new THREE.HemisphereLight('#ffffff', '#6b8f4e', 1.4);
+    this.scene.add(this.hemi);
     const sun = new THREE.DirectionalLight('#fff4dc', 2.2);
+    this.sun = sun;
     sun.position.set(w * S * 0.3 - 14, 30, h * S * 0.3 - 18);
     sun.target.position.set((w * S) / 2, 0, (h * S) / 2);
     sun.castShadow = true;
@@ -284,9 +305,10 @@ export class WalkScene {
   private update(dt: number) {
     this.time += dt;
     const i = this.input;
+    if (this.busy > 0) this.busy -= dt;
     if (!this.paused) {
       const prev = this.heading;
-      const st = steer(this.heading, this.camYaw, i, dt);
+      const st = steer(this.heading, this.camYaw, this.busy > 0 ? { x: 0, y: 0 } : i, dt);
       this.heading = st.heading;
       const move = st.speed;
       const turn = Math.abs(angleDiff(prev, this.heading)) > 1e-4;
@@ -309,6 +331,10 @@ export class WalkScene {
             this.pos = { x: out.x, y: out.y };
           }
         }
+        // In eine Pfütze getreten: Platsch!
+        const wet = this.atmo.puddleAt(this.pos.x, this.pos.y);
+        if (wet && !this.wet) this.splash();
+        this.wet = wet;
         this.stepAcc += dt;
         if (this.stepAcc > 0.28) {
           this.stepAcc = 0;
@@ -343,11 +369,25 @@ export class WalkScene {
           { x: this.pos.x, y: this.pos.y, r: RADIUS },
           ...this.animals.filter((o) => o.a !== a).map((o) => ({ x: o.a.x, y: o.a.y, r: SPEC[o.a.kind].radius })),
         ];
-        stepAnimal(a, this.world, dt, others);
+        a.asleep = a.kind === 'J' && this.atmo.night;
+        const e = stepAnimal(a, this.world, dt, others, Math.random, this.pos);
+        if (e) this.onHerd?.(a.kind, e === 'penned');
       }
-      model.update(dt, a.moving && !this.paused);
+      model.update(dt, a.moving && !this.paused, a.asleep);
     }
     this.placeAnimals();
+    for (const sp of this.splashes) {
+      sp.t += dt;
+      const k = sp.t / 0.6;
+      sp.m.scale.setScalar(0.3 + k * 1.6);
+      (sp.m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.8 * (1 - k));
+      if (k >= 1) {
+        this.scene.remove(sp.m);
+        (sp.m.material as THREE.Material).dispose();
+      }
+    }
+    this.splashes = this.splashes.filter((sp) => sp.t < 0.6);
+    this.atmo.update(dt, this.findus.root.position);
 
     const target = this.cameraTarget();
     this.camPos.lerp(target, 1 - Math.exp(-dt * 4));
@@ -374,6 +414,57 @@ export class WalkScene {
 
   bark() {
     this.findus.jump();
+    if (this.atmo.puddleAt(this.pos.x, this.pos.y)) setTimeout(() => this.splash(), 450);
+    // Tiere in der Nähe erschrecken: jedes Tier sagt einmal etwas
+    const said = new Set<AnimalKind>();
+    for (const { a } of [...this.animals].sort((p, q) => this.dist(p.a) - this.dist(q.a))) {
+      if (!scare(a, this.pos) || said.has(a.kind) || a.asleep) continue;
+      said.add(a.kind);
+      const delay = 250 + said.size * 220;
+      setTimeout(() => sound.animal(a.kind), delay);
+    }
+  }
+
+  private dist(a: Pos) {
+    return Math.hypot(a.x - this.pos.x, a.y - this.pos.y);
+  }
+
+  private splash() {
+    sound.splash();
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.4, 24), new THREE.MeshBasicMaterial({ color: '#e6f2ff', transparent: true, opacity: 0.8, depthWrite: false }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(this.pos.x * S, 0.05, this.pos.y * S);
+    this.scene.add(m);
+    this.splashes.push({ m, t: 0 });
+  }
+
+  /** Findus buddelt nach einem gelösten Rätsel einen Knochen ein. Gibt die Stelle zurück (Feld-Koordinaten). */
+  dig(): Pos {
+    this.findus.dig();
+    this.busy = 1.5;
+    const spot = { x: this.pos.x + Math.sin(this.heading) * 0.42, y: this.pos.y + Math.cos(this.heading) * 0.42 };
+    setTimeout(() => {
+      sound.dig();
+      const bone = createBone(spot.x, spot.y, (this.world.bones?.length ?? 0) + 7);
+      bone.scale.setScalar(0.01);
+      this.scene.add(bone);
+      const t0 = performance.now();
+      const grow = () => {
+        const k = Math.min(1, (performance.now() - t0) / 400);
+        bone.scale.setScalar(Math.max(0.01, k * (1.25 - 0.25 * k)));
+        if (k < 1) requestAnimationFrame(grow);
+      };
+      grow();
+    }, 900);
+    return spot;
+  }
+
+  setTime(t: DayTime) {
+    this.atmo.time = t;
+  }
+
+  setWeather(w: Weather) {
+    this.atmo.weather = w;
   }
 
   /** Richtung zum nächsten „?“, relativ zur Kamera (0 = geradeaus, positiv = links), und Abstand in Feldern */
@@ -404,6 +495,7 @@ export class WalkScene {
       if (m.geometry) m.geometry.dispose();
     });
     this.qTex.dispose();
+    this.atmo.dispose();
     this.renderer.dispose();
   }
 }

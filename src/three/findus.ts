@@ -12,6 +12,8 @@ export interface Findus {
   /** Lauf-Animation: speed 0 = steht, 1 = läuft */
   update(dt: number, speed: number): void;
   jump(): void;
+  /** Buddeln: Kopf runter, Vorderpfoten scharren */
+  dig(): void;
 }
 
 const BLACK = '#1d1b1c';
@@ -112,10 +114,14 @@ export function createFindus(): Findus {
   let phase = 0;
   let t = 0;
   let jumpT = -1;
+  let digT = -1;
   return {
     root,
     jump() {
       if (jumpT < 0) jumpT = 0;
+    },
+    dig() {
+      digT = 0;
     },
     update(dt, speed) {
       t += dt;
@@ -129,6 +135,20 @@ export function createFindus(): Findus {
       // Schwanzwedeln: immer ein bisschen, beim Laufen mehr
       tail.rotation.z = Math.sin(t * (speed ? 14 : 7)) * (speed ? 0.35 : 0.2);
       head.rotation.x = Math.sin(t * 1.7) * 0.05;
+      if (digT >= 0) {
+        digT += dt;
+        const k = Math.min(1, digT / 1.4);
+        const down = Math.sin(k * Math.PI);
+        body.rotation.x = down * 0.28;
+        head.rotation.x = down * 0.5;
+        legs[0].rotation.x = -0.6 * down + Math.sin(digT * 26) * 0.6 * down;
+        legs[2].rotation.x = -0.6 * down - Math.sin(digT * 26) * 0.6 * down;
+        tail.rotation.z = Math.sin(t * 18) * 0.45;
+        if (k >= 1) {
+          digT = -1;
+          body.rotation.x = 0;
+        }
+      }
       if (jumpT >= 0) {
         jumpT += dt;
         const k = jumpT / 0.5;

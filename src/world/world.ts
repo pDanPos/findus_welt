@@ -13,6 +13,8 @@ export interface WorldMap {
   rows: string[];
   /** Drehung pro Feld in Vierteldrehungen im Uhrzeigersinn ('0' bis '3'), gleiche Form wie rows. Fehlt = 0 */
   turns?: string[];
+  /** Knochen, die Findus nach gelösten Rätseln vergraben hat (Feld-Koordinaten) */
+  bones?: [number, number][];
   /** Wo Findus beim Losspazieren steht */
   start: Pos;
   created: number;
@@ -97,7 +99,7 @@ export function moveStart(w: WorldMap, x: number, y: number): boolean {
 }
 
 /** Felder, die Findus vom Start aus erreichen kann */
-export function reachable(w: WorldMap, from: Pos = w.start): Set<string> {
+export function reachable(w: WorldMap, from: Pos = w.start, wall: (c: string) => boolean = () => false): Set<string> {
   const seen = new Set<string>();
   if (blocked(w, from.x, from.y)) return seen;
   const queue: Pos[] = [from];
@@ -112,7 +114,7 @@ export function reachable(w: WorldMap, from: Pos = w.start): Set<string> {
     ]) {
       const q = { x: p.x + dx, y: p.y + dy };
       const k = `${q.x},${q.y}`;
-      if (seen.has(k) || blocked(w, q.x, q.y)) continue;
+      if (seen.has(k) || blocked(w, q.x, q.y) || wall(cell(w, q.x, q.y))) continue;
       seen.add(k);
       queue.push(q);
     }
@@ -170,6 +172,14 @@ export function slide(w: WorldMap, from: Pos, to: Pos, r: number): Pos {
   return p;
 }
 
+/** So viele Knochen bleiben in einer Welt liegen (die ältesten verschwinden) */
+export const MAX_BONES = 120;
+
+/** Findus vergräbt einen Knochen an dieser Stelle */
+export function buryBone(w: WorldMap, at: Pos) {
+  w.bones = [...(w.bones ?? []), [Math.round(at.x * 100) / 100, Math.round(at.y * 100) / 100] as [number, number]].slice(-MAX_BONES);
+}
+
 /** Prüft gespeicherte Daten und repariert, was nicht passt */
 export function sanitize(raw: unknown): WorldMap | null {
   const w = raw as WorldMap;
@@ -188,6 +198,10 @@ export function sanitize(raw: unknown): WorldMap | null {
     rows,
     turns: rows.map((r, y) => Array.from({ length: r.length }, (_, x) => (/[0-3]/.test(w.turns?.[y]?.[x] ?? '') ? w.turns![y][x] : '0')).join('')),
     start: { x: Number(w.start?.x) || 0, y: Number(w.start?.y) || 0 },
+    bones: (Array.isArray(w.bones) ? w.bones : [])
+      .filter((b) => Array.isArray(b) && Number.isFinite(b[0]) && Number.isFinite(b[1]))
+      .slice(-MAX_BONES)
+      .map((b) => [Number(b[0]), Number(b[1])] as [number, number]),
     created: Number(w.created) || Date.now(),
     updated: Number(w.updated) || Date.now(),
   };
@@ -210,7 +224,7 @@ export function sampleWorld(): WorldMap {
     'T..D...DDDWWW.RP',
     'P.LDN..D..WWW..P',
     'PF.D...DF.J...FT',
-    'P.ZZZ.ADDDZZZZZP',
+    'P.ZZZ.ADDDZZYZZP',
     'P.ZCE..D..ZOJOZP',
     'PFK....D.FZZZZZP',
     'PPTPPPPPPPPTPPPP',
