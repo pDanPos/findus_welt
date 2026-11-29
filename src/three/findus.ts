@@ -14,6 +14,8 @@ export interface Findus {
   jump(): void;
   /** Buddeln: Kopf runter, Vorderpfoten scharren */
   dig(): void;
+  /** Halsband (Farbe, mit Glocke?) und Hut anziehen */
+  dress(collar: string, bell: boolean, hat: string): void;
 }
 
 const BLACK = '#1d1b1c';
@@ -67,7 +69,9 @@ export function createFindus(): Findus {
     head.add(at(ear, s * 0.15, 0.03, -0.01));
   }
   // rotes Halsband mit goldener Marke
-  const collar = mesh(new THREE.TorusGeometry(0.14, 0.025, 6, 18), '#d83a3a');
+  const collarMat = new THREE.MeshLambertMaterial({ color: '#d83a3a' });
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.025, 6, 18), collarMat);
+  collar.castShadow = true;
   collar.rotation.x = Math.PI / 2 - 0.5;
   body.add(at(collar, 0, 0.66, 0.27));
   const tag = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 10), '#ffcc33');
@@ -115,6 +119,11 @@ export function createFindus(): Findus {
   let t = 0;
   let jumpT = -1;
   let digT = -1;
+  // Glocke am Halsband und Hut auf dem Kopf, je nach Album
+  const bell = mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.07, 10), '#e0b33a');
+  body.add(at(bell, 0, 0.53, 0.38));
+  bell.visible = false;
+  let hatGroup: THREE.Group | null = null;
   return {
     root,
     jump() {
@@ -122,6 +131,14 @@ export function createFindus(): Findus {
     },
     dig() {
       digT = 0;
+    },
+    dress(color, withBell, hat) {
+      collarMat.color.set(color);
+      bell.visible = withBell;
+      tag.visible = !withBell;
+      if (hatGroup) head.remove(hatGroup);
+      hatGroup = makeHat(hat);
+      if (hatGroup) head.add(hatGroup);
     },
     update(dt, speed) {
       t += dt;
@@ -157,4 +174,55 @@ export function createFindus(): Findus {
       }
     },
   };
+}
+
+/** Hüte für Findus' Kopf (Kopfmitte bei 0,0,0, Radius etwa 0.16) */
+function makeHat(id: string): THREE.Group | null {
+  const g = new THREE.Group();
+  switch (id) {
+    case 'hat-senn': {
+      // Schwarzer Sennenhut mit gelbem Band und Blume
+      g.add(at(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.015, 20), '#1d1b1c'), 0, 0.14, 0));
+      g.add(at(mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.1, 16), '#1d1b1c'), 0, 0.2, 0));
+      g.add(at(mesh(new THREE.CylinderGeometry(0.112, 0.112, 0.025, 16), '#ffd23f'), 0, 0.165, 0));
+      g.add(at(mesh(new THREE.SphereGeometry(0.03, 8, 6), '#ff6b9a'), 0.1, 0.18, 0.04));
+      break;
+    }
+    case 'hat-blumen': {
+      const colors = ['#ff6b9a', '#ffd23f', '#ffffff', '#b07cff', '#ff8c42'];
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        g.add(at(mesh(new THREE.SphereGeometry(0.035, 8, 6), colors[k % colors.length]), Math.cos(a) * 0.13, 0.12, Math.sin(a) * 0.13));
+      }
+      break;
+    }
+    case 'hat-fuehler': {
+      for (const s of [-1, 1]) {
+        const stick = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.18, 5), '#1d2350');
+        stick.rotation.z = -s * 0.4;
+        g.add(at(stick, s * 0.07, 0.22, 0));
+        g.add(at(mesh(new THREE.SphereGeometry(0.035, 8, 6), '#ff8fb1', { glow: true }), s * 0.11, 0.31, 0));
+      }
+      break;
+    }
+    case 'hat-muetze': {
+      const cap = mesh(new THREE.SphereGeometry(0.15, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#d32f2f');
+      g.add(at(cap, 0, 0.07, -0.01));
+      g.add(at(mesh(new THREE.TorusGeometry(0.15, 0.025, 6, 20), '#ffffff'), 0, 0.08, -0.01).rotateX(Math.PI / 2));
+      g.add(at(mesh(new THREE.SphereGeometry(0.045, 10, 8), '#ffffff'), 0, 0.23, -0.01));
+      break;
+    }
+    case 'hat-krone': {
+      g.add(at(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 10, 1, true), '#ffd23f'), 0, 0.17, 0));
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        g.add(at(mesh(new THREE.ConeGeometry(0.025, 0.07, 4), '#ffd23f'), Math.cos(a) * 0.1, 0.24, Math.sin(a) * 0.1));
+      }
+      g.add(at(mesh(new THREE.SphereGeometry(0.025, 8, 6), '#e53935'), 0, 0.17, 0.1));
+      break;
+    }
+    default:
+      return null;
+  }
+  return g;
 }

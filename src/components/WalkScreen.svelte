@@ -4,7 +4,11 @@
   import { nextLevel } from '../engine/progression';
   import type { LevelDef } from '../engine/types';
   import { sound } from '../lib/sound';
-  import { solve, solvedIds, store, save } from '../lib/store.svelte';
+  import { announce, flag, solve, solvedIds, store, save } from '../lib/store.svelte';
+  import { collarColor } from '../lib/album';
+  import { EXTRA_KINDS, levelFor, type ExtraKind } from '../engine/extra';
+  import ExtraGame from './ExtraGame.svelte';
+  import Album from './Album.svelte';
   import { WalkScene } from '../three/scene';
   import { stickFromDrag, type Stick } from '../world/steer';
   import { pinchZoom } from '../world/zoom';
@@ -21,6 +25,9 @@
   let canvas: HTMLCanvasElement | undefined = $state();
   let scene: WalkScene | null = null;
   let level: LevelDef | null = $state.raw(null);
+  let extra: ExtraKind | null = $state(null);
+  let album = $state(false);
+  const busy = $derived(!!level || !!extra || album);
   let compass: { angle: number; dist: number } | null = $state(null);
   let error = $state('');
   let toast = $state('');
@@ -39,6 +46,29 @@
   let bubbleTimer: ReturnType<typeof setTimeout>;
   let lastNear: 'S' | 'f' | null = null;
   let sparkCompass: { angle: number; dist: number } | null = $state(null);
+  /** Neues im Album melden */
+  function checkAlbum() {
+    const items = announce();
+    if (!items.length) return;
+    sound.herd();
+    say(`Neu im Album: ${items[0].name}${items.length > 1 ? ` und ${items.length - 1} mehr` : ''}!`);
+  }
+  function dress() {
+    scene?.dress(collarColor(store.outfit.collar), store.outfit.collar === 'collar-glocke', store.outfit.hat);
+  }
+  function skyFlags() {
+    if (store.time === 'nacht') flag('night');
+    if (store.weather === 'schnee') flag('snow');
+    checkAlbum();
+  }
+  /** Jedes dritte „?“ (ab dem dritten gelösten Rätsel) ist ein anderes Mini-Game */
+  function openQuestion() {
+    sound.question();
+    store.questions += 1;
+    save();
+    if (solvedIds().length >= 3 && store.questions % 3 === 0) extra = EXTRA_KINDS[(store.questions / 3) % EXTRA_KINDS.length];
+    else level = nextLevel(solvedIds(), store.last);
+  }
   function talk(who: 'S' | 'f', text: string) {
     bubble = { who, text };
     speak(text);
@@ -69,6 +99,7 @@
       store.helped += 1;
       store.lastTask = task.kind;
       save();
+      setTimeout(checkAlbum, 3500);
       task = null;
       sound.win();
       scene?.cheer('S');
@@ -84,6 +115,7 @@
     else {
       store.sparks += 1;
       save();
+      setTimeout(checkAlbum, 3500);
       sound.win();
       talk('f', 'Juhu! Alle meine Lichter sind wieder da. Danke, Findus, du bist der Beste!');
     }
@@ -106,6 +138,7 @@
     save();
     scene?.setTime(t.id);
     say(t.name);
+    skyFlags();
   }
   function nextWeather() {
     const w = WEATHER[(WEATHER.indexOf(weatherNow) + 1) % WEATHER.length];
@@ -113,6 +146,7 @@
     save();
     scene?.setWeather(w.id);
     say(w.name);
+    skyFlags();
   }
   type Key = 'up' | 'down' | 'left' | 'right';
   const held: Record<Key, boolean> = { up: false, down: false, left: false, right: false };
@@ -128,24 +162,31 @@
       scene = new WalkScene(
         canvas!,
         $state.snapshot(world) as WorldMap,
-        () => {
-          sound.question();
-          level = nextLevel(solvedIds(), store.last);
-        },
+        openQuestion,
         undefined,
         (kind, penned) => {
           if (penned) {
             sound.herd();
             say(`${NAMES[kind]} ist im Gehege!`);
             progress({ type: 'herd', kind });
+            flag('herd');
+            setTimeout(checkAlbum, 3000);
           } else say(`${NAMES[kind]} ist ausgebüxt!`);
         },
         { time: store.time, weather: store.weather },
         {
           onTile: (x, y, cell) => progress({ type: 'tile', x, y, cell }),
           onSpark: sparkFound,
+          onSplash: () => {
+            if (!store.flags.includes('splash')) {
+              flag('splash');
+              checkAlbum();
+            }
+          },
         },
       );
+      dress();
+      skyFlags();
       (window as unknown as { findus?: WalkScene }).findus = scene;
     } catch (e) {
       error = 'Die 3D-Welt kann auf diesem Gerät leider nicht angezeigt werden.';
@@ -162,7 +203,7 @@
       KeyD: 'right',
     };
     const kd = (e: KeyboardEvent) => {
-      if (level) return;
+      if (busy) return;
       if (e.code === 'Space') bark();
       const k = keys[e.code];
       if (k) {
@@ -179,10 +220,10 @@
       }
     };
     const tick = setInterval(() => {
-      compass = scene && !level ? scene.nearestQuestion() : null;
-      sparkCompass = scene && !level && funkiLeft ? scene.nearestSpark() : null;
+      compass = scene && !busy ? scene.nearestQuestion() : null;
+      sparkCompass = scene && !busy && funkiLeft ? scene.nearestSpark() : null;
       const near = scene?.friendNear() ?? null;
-      if (near && near !== lastNear && !level) meet(near);
+      if (near && near !== lastNear && !busy) meet(near);
       lastNear = near;
     }, 120);
     const noGesture = (e: Event) => e.preventDefault();
@@ -220,7 +261,7 @@
     sync();
   }
   function stickDown(e: PointerEvent) {
-    if (level) return;
+    if (busy) return;
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     dragging = true;
     drag(e);
@@ -270,13 +311,18 @@
   }
 
   function done(stars: number) {
-    const won = !!level && stars > 0;
+    const won = (!!level || !!extra) && stars > 0;
     if (level && stars > 0) solve(level.id, stars);
     else if (level) {
       store.last = level.id;
       save();
     }
+    if (extra && stars > 0) {
+      store.total += 1;
+      flag(extra === 'memory' ? 'memory' : extra === 'tracks' ? 'tracks' : 'count');
+    }
     level = null;
+    extra = null;
     stickUp();
     scene?.resume();
     // Zur Belohnung vergräbt Findus den Knochen hier; er bleibt in der Welt liegen
@@ -285,6 +331,7 @@
       save();
       say('Findus vergräbt seinen Knochen!');
       progress({ type: 'puzzle' });
+      setTimeout(checkAlbum, 1800);
     }
   }
 </script>
@@ -304,6 +351,7 @@
     <button class="round" onclick={() => onedit(world.id)} aria-label="Welt umbauen"><Icon name="hammer" /></button>
     <span class="pill" title="Gelöste Rätsel">🦴 {store.total}{#if solved < ALL_LEVELS.length}<small class="of">&nbsp;· {solved}/{ALL_LEVELS.length}</small>{/if}</span>
     <span class="pill tier" style="--c:{tierOf(upcoming.id).color}">{solved < ALL_LEVELS.length ? `Nächstes Rätsel: ${tierOf(upcoming.id).name}` : `Bonus-Rätsel: ${tierOf(upcoming.id).name}`}</span>
+    <button class="round sky album" onclick={() => { album = true; stickUp(); }} aria-label="Album">📒</button>
     <button class="round sky" onclick={nextTime} aria-label="Tageszeit: {timeNow.name}">{timeNow.icon}</button>
     <button class="round sky" onclick={nextWeather} aria-label="Wetter: {weatherNow.name}">{weatherNow.icon}</button>
     <button class="round" class:on={store.voice} onclick={() => { store.voice = !store.voice; save(); }} aria-label="Findus spricht">
@@ -327,10 +375,10 @@
 
   {#if error}<p class="error">{error}</p>{/if}
   {#if toast}<p class="toast" role="status">{toast}</p>{/if}
-  {#if task && !level}
+  {#if task && !busy}
     <p class="task"><span>Aufgabe</span> {task.short}{#if task.need > 1}&nbsp;· {task.got}/{task.need}{/if}</p>
   {/if}
-  {#if bubble && !level}
+  {#if bubble && !busy}
     <button class="bubble" onclick={() => (bubble = null)}>
       <svg viewBox="-50 -50 100 100" aria-hidden="true"><ElementIcon id={bubble.who} /></svg>
       <span>{bubble.text}</span>
@@ -361,6 +409,12 @@
   {#if level}
     <Minigame {level} ondone={done} />
   {/if}
+  {#if extra}
+    <ExtraGame kind={extra} level={levelFor(store.total)} ondone={done} />
+  {/if}
+  {#if album}
+    <Album onclose={() => (album = false)} ondress={dress} />
+  {/if}
 </main>
 
 <style>
@@ -387,7 +441,7 @@
   header > * {
     pointer-events: auto;
   }
-  header .sky:nth-last-child(3) {
+  header .album {
     margin-left: auto;
   }
   .sky {

@@ -103,6 +103,8 @@ export class WalkScene {
       onTile?: (x: number, y: number, cell: string) => void;
       /** Ein Licht von Funki eingesammelt; `left` = wie viele noch fehlen */
       onSpark?: (left: number) => void;
+      /** Findus ist in eine Pfütze gesprungen */
+      onSplash?: () => void;
     } = {},
   ) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -556,6 +558,7 @@ export class WalkScene {
 
   private splash() {
     sound.splash();
+    this.hooks.onSplash?.();
     const m = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.4, 24), new THREE.MeshBasicMaterial({ color: '#e6f2ff', transparent: true, opacity: 0.8, depthWrite: false }));
     m.rotation.x = -Math.PI / 2;
     m.position.set(this.pos.x * S, 0.05, this.pos.y * S);
@@ -582,6 +585,11 @@ export class WalkScene {
       grow();
     }, 900);
     return spot;
+  }
+
+  /** Halsband und Hut aus dem Album */
+  dress(collar: string, bell: boolean, hat: string) {
+    this.findus.dress(collar, bell, hat);
   }
 
   setTime(t: DayTime) {
