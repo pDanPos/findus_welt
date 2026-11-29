@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONNECTS, gateAcross, type ElementId } from '../world/elements';
+import { bridgeUpDown, CONNECTS, gateAcross, isWater, type ElementId } from '../world/elements';
 import { at, mesh, seeded } from './materials';
 
 /** Kantenlänge eines Feldes in der 3D-Welt */
@@ -43,6 +43,54 @@ function roof(width: number, depth: number, height: number, color: string) {
   return mesh(geo, color, { flat: true });
 }
 
+/** Holzbrücke mit Bogen und Geländer; ohne Drehung führt sie von links nach rechts */
+function bridge(upDown: boolean, flat = false) {
+  const b = new THREE.Group();
+  for (let k = 0; k < 9; k++) {
+    const x = -0.9 + k * 0.225;
+    const y = flat ? 0.34 : 0.22 + Math.cos((x / 1.0) * (Math.PI / 2)) * 0.18;
+    const plank = mesh(G.box(0.2, 0.06, 1.6), k % 2 ? '#b98348' : '#a8743c');
+    plank.rotation.z = flat ? 0 : -Math.sin((x / 1.0) * (Math.PI / 2)) * 0.28;
+    b.add(at(plank, x, y, 0));
+  }
+  for (const z of [-0.88, 0.88]) {
+    for (const x of [-0.9, 0, 0.9]) b.add(at(mesh(G.box(0.08, 0.6, 0.08), '#7a4a24'), x, 0.45 + (x ? 0 : 0.1), z));
+    const rail = mesh(G.box(1.9, 0.07, 0.07), '#8a5a2c');
+    b.add(at(rail, 0, 0.8, z));
+  }
+  if (upDown) b.rotation.y = Math.PI / 2;
+  return b;
+}
+
+/** Der Bauer in Appenzeller Tracht: rote Weste, gelbe Hosen, schwarzer Hut */
+export function farmer() {
+  const p = new THREE.Group();
+  for (const s of [-1, 1]) {
+    p.add(at(mesh(G.cyl(0.07, 0.07, 0.5, 8), '#e8c34a'), s * 0.09, 0.35, 0));
+    p.add(at(mesh(G.box(0.12, 0.1, 0.2), '#2f2f35'), s * 0.09, 0.05, 0.03));
+  }
+  p.add(at(mesh(G.cyl(0.19, 0.17, 0.48, 10), '#ffffff'), 0, 0.82, 0));
+  p.add(at(mesh(G.cyl(0.2, 0.18, 0.36, 10), '#c62828'), 0, 0.84, 0));
+  for (const [k, y] of [0.76, 0.86, 0.96].entries()) p.add(at(mesh(G.sphere(0.022), '#ffd54f', { shadow: false }), 0, y, 0.19 - k * 0.003));
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.add(at(mesh(G.cyl(0.055, 0.05, 0.42, 8), '#ffffff'), 0, -0.2, 0));
+    arm.add(at(mesh(G.sphere(0.06), '#f1c7a0'), 0, -0.44, 0));
+    arm.rotation.z = s * 0.12;
+    arm.userData.arm = s;
+    p.add(at(arm, s * 0.24, 1.04, 0));
+  }
+  const head = at(new THREE.Group(), 0, 1.24, 0);
+  head.add(mesh(G.sphere(0.16), '#f1c7a0'));
+  head.add(at(mesh(G.box(0.16, 0.04, 0.04), '#9e9e9e'), 0, -0.04, 0.14));
+  for (const s of [-1, 1]) head.add(at(mesh(G.sphere(0.022), '#1d1b1c', { shadow: false }), s * 0.06, 0.03, 0.14));
+  head.add(at(mesh(G.cyl(0.24, 0.24, 0.03, 16), '#1d1b1c'), 0, 0.12, 0));
+  head.add(at(mesh(G.cyl(0.13, 0.14, 0.18, 12), '#1d1b1c'), 0, 0.22, 0));
+  head.add(at(mesh(G.box(0.03, 0.05, 0.04), '#ffd54f'), 0.16, -0.02, 0));
+  p.add(head);
+  return p;
+}
+
 function window_(w: number, h: number) {
   const g = new THREE.Group();
   g.add(mesh(G.box(w + 0.08, h + 0.08, 0.04), '#6b4226'));
@@ -76,7 +124,9 @@ export function buildElement(id: ElementId, c: Ctx): THREE.Object3D | null {
       g.add(p);
       return g;
     }
-    case 'W': {
+    case 'W':
+    case 'X':
+    case 'U': {
       const p = mesh(new THREE.PlaneGeometry(S, S), '#3f9fe0', { shadow: false, opacity: 0.92 });
       p.rotation.x = -Math.PI / 2;
       p.position.y = 0.03;
@@ -84,11 +134,17 @@ export function buildElement(id: ElementId, c: Ctx): THREE.Object3D | null {
       g.add(p);
       // Ufer: Sand an Seiten, wo kein Wasser ist
       for (const [dx, dy] of DIRS) {
-        if (c.at(c.x + dx, c.y + dy) === 'W') continue;
+        if (isWater(c.at(c.x + dx, c.y + dy))) continue;
         const bank = mesh(G.box(dx ? 0.18 : S, 0.08, dy ? 0.18 : S), '#cdb98b', { shadow: false });
         g.add(at(bank, dx * (S / 2 - 0.09), 0.04, dy * (S / 2 - 0.09)));
       }
-      if (r(3) < 0.35) {
+      if (id === 'U') {
+        const upDown = bridgeUpDown(c.at, c.x, c.y);
+        // Mehrere Brückenfelder hintereinander: flach durchgehend statt Buckel auf jedem Feld
+        const joined = upDown ? c.at(c.x, c.y - 1) === 'U' || c.at(c.x, c.y + 1) === 'U' : c.at(c.x - 1, c.y) === 'U' || c.at(c.x + 1, c.y) === 'U';
+        g.add(bridge(upDown, joined));
+      }
+      else if (r(3) < 0.35) {
         const pad = mesh(G.cyl(0.22, 0.22, 0.02, 12), '#3e9b4f', { shadow: false });
         g.add(at(pad, (r(4) - 0.5) * 1.2, 0.05, (r(5) - 0.5) * 1.2));
       }
@@ -280,6 +336,76 @@ export function buildElement(id: ElementId, c: Ctx): THREE.Object3D | null {
       if (!gateAcross(c.at, c.x, c.y)) g.rotation.y = Math.PI / 2;
       return g;
     }
+    case 'Q': {
+      // Kirche mit Turm, Zwiebelhaube wie im Appenzellerland, Glocke
+      g.add(at(mesh(G.box(1.25, 1.2, 1.5), '#f4f1ea'), 0, 0.6, -0.2));
+      g.add(at(roof(1.6, 1.4, 0.75, '#8d3b2c'), 0, 1.2, -0.2));
+      const tower = new THREE.Group();
+      tower.add(at(mesh(G.box(0.62, 2.1, 0.62), '#f4f1ea'), 0, 1.05, 0));
+      tower.add(at(mesh(G.box(0.66, 0.1, 0.66), '#8b5a2b'), 0, 2.1, 0));
+      const onion = mesh(G.sphere(0.3), '#4a8f7a', { flat: true });
+      onion.scale.set(1, 1.15, 1);
+      tower.add(at(onion, 0, 2.38, 0));
+      tower.add(at(mesh(G.cone(0.1, 0.42, 8), '#4a8f7a'), 0, 2.8, 0));
+      tower.add(at(mesh(G.box(0.03, 0.22, 0.03), '#e0b33a'), 0, 3.1, 0));
+      tower.add(at(mesh(G.box(0.14, 0.03, 0.03), '#e0b33a'), 0, 3.12, 0));
+      // Uhr und Schallfenster mit Glocke
+      tower.add(at(mesh(G.cyl(0.17, 0.17, 0.03, 16), '#ffffff'), 0, 1.45, 0.32).rotateX(Math.PI / 2));
+      tower.add(at(mesh(G.box(0.02, 0.12, 0.02), '#222222', { shadow: false }), 0, 1.49, 0.34));
+      tower.add(at(mesh(G.box(0.24, 0.32, 0.05), '#3a2e2a'), 0, 1.85, 0.3));
+      tower.add(at(mesh(G.cone(0.08, 0.14, 10), '#e0b33a'), 0, 1.84, 0.27));
+      g.add(at(tower, 0, 0, 0.62));
+      g.add(at(mesh(G.box(0.3, 0.5, 0.05), '#7a4a24'), 0, 0.25, 0.94));
+      for (const sx of [-1, 1]) {
+        const w = window_(0.18, 0.4);
+        w.rotation.y = (sx * Math.PI) / 2;
+        g.add(at(w, sx * 0.63, 0.7, -0.3));
+      }
+      g.userData.church = true;
+      turn();
+      return g;
+    }
+    case 'V': {
+      // Gemüsebeete: Salat, Kohl und Rüebli in Reihen
+      g.add(at(mesh(G.box(1.75, 0.06, 1.75), '#6b4a2f', { shadow: false }), 0, 0.03, 0));
+      for (const [k, z] of [-0.55, 0, 0.55].entries()) {
+        g.add(at(mesh(G.box(1.6, 0.1, 0.3), '#7d5636', { shadow: false }), 0, 0.08, z));
+        for (let i = 0; i < 5; i++) {
+          const x = -0.64 + i * 0.32;
+          if (k === 1) {
+            g.add(at(mesh(G.cone(0.035, 0.12, 6), '#ff8c1a'), x, 0.14, z).rotateX(Math.PI));
+            g.add(at(mesh(G.cone(0.05, 0.14, 5), '#4caf50', { flat: true }), x, 0.24, z));
+          } else {
+            g.add(at(mesh(G.ball(0.11), k ? '#7cc35a' : '#a7d36f', { flat: true }), x, 0.2, z));
+          }
+        }
+      }
+      turn();
+      return g;
+    }
+    case 'I': {
+      // Berg mit Schneekappe, ragt etwas über sein Feld hinaus
+      const rock = mesh(new THREE.ConeGeometry(1.25, 2.6, 7, 3), '#8a8f86', { flat: true });
+      rock.rotation.y = r(1) * Math.PI;
+      g.add(at(rock, 0, 1.3, 0));
+      const snow = mesh(new THREE.ConeGeometry(0.52, 1.08, 7, 1), '#f7fbff', { flat: true });
+      snow.rotation.y = rock.rotation.y;
+      g.add(at(snow, 0, 2.08, 0));
+      for (let k = 0; k < 3; k++) {
+        const a = r(k + 2) * Math.PI * 2;
+        g.add(at(mesh(G.ball(0.28 + r(k + 6) * 0.15), '#7c8178', { flat: true }), Math.cos(a) * 0.95, 0.15, Math.sin(a) * 0.95));
+      }
+      g.add(at(mesh(G.ball(0.3), '#6aa84f', { flat: true }), -0.8, 0.1, 0.6));
+      return g;
+    }
+    case 'S': {
+      g.add(farmer());
+      g.userData.npc = 'S';
+      turn();
+      return g;
+    }
+    case 'f':
+      return null; // Funki fliegt herum (scene.ts)
     case 'C':
     case 'O':
     case 'J':

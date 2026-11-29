@@ -64,8 +64,12 @@ export const sound = {
     noise(0.25, 1800, 0.22);
     tone(900, 0.12, 'sine', 0.02, 0.06, 400);
   },
-  animal: (kind: 'C' | 'O' | 'J') => {
-    if (kind === 'C') {
+  animal: (kind: 'C' | 'O' | 'J' | 'X') => {
+    if (kind === 'X') {
+      // Quak quak
+      tone(620, 0.11, 'square', 0, 0.05, 380);
+      tone(600, 0.13, 'square', 0.16, 0.05, 360);
+    } else if (kind === 'C') {
       // Muuh
       tone(150, 0.9, 'sawtooth', 0, 0.1, 115);
       tone(300, 0.9, 'triangle', 0, 0.05, 230);
@@ -78,6 +82,14 @@ export const sound = {
     }
   },
   herd: () => [392, 523, 659].forEach((f, k) => tone(f, 0.2, 'triangle', k * 0.1, 0.12)),
+  bell: () => {
+    tone(523, 1.6, 'sine', 0, 0.12);
+    tone(1046, 1.2, 'sine', 0, 0.05);
+    tone(392, 1.8, 'sine', 0.7, 0.12);
+    tone(784, 1.3, 'sine', 0.7, 0.05);
+  },
+  spark: () => [1046, 1318, 1568].forEach((f, k) => tone(f, 0.15, 'sine', k * 0.06, 0.1)),
+  funki: () => [784, 988, 1175, 1568].forEach((f, k) => tone(f, 0.18, 'triangle', k * 0.08, 0.1)),
   bark: () => {
     tone(520, 0.09, 'sawtooth', 0, 0.16, 300);
     tone(560, 0.11, 'sawtooth', 0.16, 0.16, 280);

@@ -118,8 +118,37 @@ function chicken() {
   return { root, body, head, legs, swing: 0.7, rate: 16, graze: 0.8 };
 }
 
+function duck() {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const torso = mesh(G.sphere(0.15), '#f5f2e8');
+  torso.scale.set(0.85, 0.7, 1.25);
+  body.add(at(torso, 0, 0.1, 0));
+  const tail = mesh(G.cone(0.07, 0.14, 5), '#f5f2e8', { flat: true });
+  tail.rotation.x = -1.1;
+  body.add(at(tail, 0, 0.16, -0.18));
+  for (const s of [-1, 1]) {
+    const wing = mesh(G.sphere(0.09), '#e6e0d2');
+    wing.scale.set(0.35, 0.6, 1.2);
+    body.add(at(wing, s * 0.12, 0.14, -0.02));
+  }
+  const head = new THREE.Group();
+  body.add(at(head, 0, 0.27, 0.13));
+  head.add(mesh(G.sphere(0.08), '#2f7d4a'));
+  const beak = mesh(G.box(0.07, 0.03, 0.1), '#ffb300');
+  head.add(at(beak, 0, -0.02, 0.1));
+  for (const s of [-1, 1]) head.add(at(mesh(G.sphere(0.014), '#111111', { shadow: false }), s * 0.05, 0.02, 0.05));
+  head.add(at(mesh(G.box(0.17, 0.025, 0.06), '#ffffff', { shadow: false }), 0, -0.06, -0.01));
+  // Enten paddeln unter Wasser: keine sichtbaren Beine, dafür kleine Wellen
+  const ripple = mesh(new THREE.RingGeometry(0.2, 0.26, 20), '#d7ecfb', { opacity: 0.6 });
+  ripple.rotation.x = -Math.PI / 2;
+  root.add(at(ripple, 0, 0.045, 0));
+  return { root, body, head, legs: [] as THREE.Group[], swing: 0, rate: 0, graze: 0.9 };
+}
+
 export function createAnimal(kind: AnimalKind): AnimalModel {
-  const parts = kind === 'C' ? cow() : kind === 'O' ? sheep() : chicken();
+  const parts = kind === 'C' ? cow() : kind === 'O' ? sheep() : kind === 'X' ? duck() : chicken();
   const { root, body, head, legs, swing, rate, graze } = parts;
   let sleep = 0;
   root.traverse((o) => {
@@ -146,6 +175,7 @@ export function createAnimal(kind: AnimalKind): AnimalModel {
       legs.forEach((l, k) => (l.rotation.x = k % 2 ? -s : s));
       // Im Stehen ab und zu grasen bzw. picken
       eat = moving ? Math.max(0, eat - dt * 3) : Math.min(1, eat + dt * 1.5);
+      if (kind === 'X') body.position.y = Math.sin(t * 2) * 0.012;
       const peck = kind === 'J' ? Math.max(0, Math.sin(t * 6)) : 0.5 + 0.5 * Math.sin(t * 1.3);
       head.rotation.x = headRest + eat * graze * peck;
     },

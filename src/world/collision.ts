@@ -1,4 +1,4 @@
-import { CONNECTS, isElement, type ElementId } from './elements';
+import { bridgeUpDown, CONNECTS, isElement, type ElementId } from './elements';
 
 /**
  * Wie viel Platz ein Baustein wirklich braucht, in Feld-Einheiten (ein Feld ist 1 × 1).
@@ -42,7 +42,17 @@ export function shapesAt(at: (x: number, y: number) => string, x: number, y: num
   if (!isElement(c)) return [box(0.5, 0.5)];
   switch (c) {
     case 'W':
+    case 'X':
       return [box(0.5, 0.5)];
+    case 'U':
+      // Geländer an beiden Seiten der Brücke
+      return bridgeUpDown(at, x, y) ? [box(0.05, 0.5, -0.45, 0), box(0.05, 0.5, 0.45, 0)] : [box(0.5, 0.05, 0, -0.45), box(0.5, 0.05, 0, 0.45)];
+    case 'I':
+      return [circle(0.48)];
+    case 'Q':
+      return [turned(0.46, 0.46, turnAt(x, y))];
+    case 'S':
+      return [circle(0.2)];
     case 'T':
       return [circle(0.14)]; // Stamm (die Krone ist hoch genug zum Drunterlaufen)
     case 'P':

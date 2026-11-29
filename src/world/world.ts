@@ -216,18 +216,18 @@ export function sanitize(raw: unknown): WorldMap | null {
 /** Eine fertige Beispielwelt, damit man sofort losspazieren kann */
 export function sampleWorld(): WorldMap {
   const rows = [
-    'PPPPTPPPTPPPPPPP',
-    'P..F.O.D....F.GP',
+    'PPPPTPPPIPPPPPPP',
+    'P..F.O.D..Q.F.GP',
     'T.HM.MHD.T..B..P',
-    'P.FDDDDD..F....T',
-    'P..D.F.D..WWW..P',
-    'T..D...DDDWWW.RP',
-    'P.LDN..D..WWW..P',
+    'P.FDDDDD..F..f.T',
+    'P..D.F.D..WXW..P',
+    'T..D.S.DDDUUUDRP',
+    'P.LDN..D..WWX..P',
     'PF.D...DF.J...FT',
     'P.ZZZ.ADDDZZYZZP',
-    'P.ZCE..D..ZOJOZP',
+    'P.ZCEVVD..ZOJOZP',
     'PFK....D.FZZZZZP',
-    'PPTPPPPPPPPTPPPP',
+    'PPTPPPPPPPPIPPPP',
   ];
   const now = Date.now();
   return { id: 'beispiel', name: 'Findus’ Dorf', rows, start: { x: 7, y: 7 }, created: now, updated: now };

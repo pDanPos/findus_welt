@@ -14,6 +14,10 @@ interface Saved {
   /** Tageszeit und Wetter beim Rundgang */
   time: DayTime;
   weather: Weather;
+  /** Erledigte Aufgaben für den Bauern und gefundene Lichter-Runden für Funki */
+  helped: number;
+  sparks: number;
+  lastTask?: string;
 }
 
 const KEY = 'findus-welt.v1';
@@ -32,9 +36,12 @@ function load(): Saved {
       voice: data?.voice !== false,
       time: ['tag', 'abend', 'nacht'].includes(data?.time) ? data.time : 'tag',
       weather: ['sonne', 'regen', 'schnee'].includes(data?.weather) ? data.weather : 'sonne',
+      helped: Number.isFinite(data?.helped) ? data.helped : 0,
+      sparks: Number.isFinite(data?.sparks) ? data.sparks : 0,
+      lastTask: typeof data?.lastTask === 'string' ? data.lastTask : undefined,
     };
   } catch {
-    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0, time: 'tag', weather: 'sonne' };
+    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0, time: 'tag', weather: 'sonne', helped: 0, sparks: 0 };
   }
 }
 

@@ -141,4 +141,21 @@ describe('Tiere', () => {
     expect(hen.x).toBe(3.5);
     expect(hen.y).toBe(3.5);
   });
+
+  it('Enten bleiben auf dem Wasser, auch auf der Flucht', () => {
+    const w = createWorld('Teich', 'mittel');
+    for (let x = 3; x <= 7; x++) for (let y = 3; y <= 5; y++) place(w, x, y, 'W');
+    place(w, 5, 4, 'X');
+    const r = rng(5);
+    const [duck] = spawnAnimals(w, r);
+    expect(duck.pasture.size).toBe(15);
+    for (let k = 0; k < 3000; k++) {
+      if (k % 300 === 0) scare(duck, { x: 5.5, y: 4.5 });
+      stepAnimal(duck, w, 1 / 20, [], r, { x: 5.5, y: 6.2 });
+      expect(duck.x).toBeGreaterThan(3);
+      expect(duck.x).toBeLessThan(8);
+      expect(duck.y).toBeGreaterThan(3);
+      expect(duck.y).toBeLessThan(6);
+    }
+  });
 });

@@ -32,6 +32,7 @@
     { id: 'bauen', name: 'Bauen' },
     { id: 'dorf', name: 'Dorf' },
     { id: 'tiere', name: 'Tiere' },
+    { id: 'freunde', name: 'Freunde' },
   ] as const;
 
   function links(x: number, y: number, id: string): boolean[] {
@@ -65,7 +66,7 @@
     }
     if (tool === 'rotate') {
       if (!turnable(cell(world, t.x, t.y))) {
-        flash('Tipp auf ein Haus, einen Stall, eine Bank, Heu oder einen Brunnen, um es zu drehen.');
+        flash('Tipp auf ein Haus, einen Stall, eine Kirche, eine Bank, Heu, einen Brunnen, ein Beet oder den Bauern, um es zu drehen.');
         return;
       }
       if (rotate(world, t.x, t.y)) sound.tap();

@@ -11,7 +11,8 @@ Funkis Welten, bei dem Findus Knochen ausgräbt. Die Rätsel werden Schritt für
   Beispielwelt „Findus’ Dorf“.
 - **2D-Bauplatz:** Bausteine antippen und auf das Raster malen (auch mit dem Finger ziehen). 20 Bausteine:
   Wiese, Weg, Wasser, Baum, Tanne, Busch, Blumen, Pilze, Stein, Mauer, Zaun, Haus, Stall, Laterne, Brunnen,
-  Bank, Heuballen, Tor sowie die Tiere Kuh, Schaf und Huhn. Mauern und Zäune verbinden sich mit ihren Nachbarn.
+  Bank, Heuballen, Tor, Brücke, Kirche, Gemüsebeet, Berg, die Tiere Kuh, Schaf, Huhn und Ente sowie
+  die Freunde Bauer und Funki. Mauern und Zäune verbinden sich mit ihren Nachbarn.
   Mit dem Findus-Baustein stellt man den Startplatz um. Rückgängig, Alles wegräumen, Name der Welt.
 - **Drehen:** Haus, Stall, Bank, Heuballen und Brunnen lassen sich drehen. Der Knopf oben neben dem Namen
   dreht den gewählten Baustein, bevor man ihn setzt; mit dem Werkzeug „Drehen“ tippt man schon gesetzte
@@ -23,6 +24,12 @@ Funkis Welten, bei dem Findus Knochen ausgräbt. Die Rätsel werden Schritt für
 - **Tageszeit und Wetter:** Zwei Knöpfe oben rechts schalten Tag, Abend und Nacht sowie Sonne, Regen und
   Schnee um. Nachts leuchten Laternen und Fenster, Sterne und Mond kommen raus, die Hühner schlafen.
   Bei Regen gibt es Pfützen (Findus platscht hinein), Schnee bleibt eine Weile liegen.
+- **Freunde:** Der **Bauer** (in Appenzeller Tracht) gibt Findus Aufgaben, die zur Welt passen: ein Schaf
+  ins Gehege treiben, an drei Blumen schnuppern, die Kuh oder die Enten anbellen, über die Brücke laufen,
+  zum Brunnen oder zur Kirche gehen, Gemüsebeete besuchen oder ein Rätsel lösen. **Funki** hat seine
+  Lichter verloren; Findus sucht sie, Funki fliegt mit und ein Wegweiser zeigt zum nächsten Licht.
+- **Enten** schwimmen auf dem Wasser (auch unter Brücken durch). Die Kirchenglocke läutet, wenn Findus
+  vorbeikommt.
 - **Knochen:** Nach jedem gelösten Rätsel buddelt Findus seinen Knochen an Ort und Stelle ein.
   Die Knochen bleiben in der Welt liegen.
 - **3D-Rundgang** (three.js): Findus mit schwarzem Fell, weißer Blesse, Brust und Pfoten, braunen Abzeichen,

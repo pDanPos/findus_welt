@@ -139,6 +139,58 @@
   <path d="M-4 -28 q4 -9 8 0" fill="#d8322b" />
   <path d="M-4 -30 L0 -38 L4 -30 Z" fill="#f2a53a" />
   <path d="M-8 26 l8 8 l8 -8" fill="#c9b99a" />
+{:else if id === 'X'}
+  <rect x="-50" y="-50" width="100" height="100" fill="#3f9fe0" />
+  <path d="M-34 -22 q8 -6 16 0 M10 30 q8 -6 16 0" stroke="#bfe3ff" stroke-width="4" fill="none" stroke-linecap="round" />
+  <ellipse cx="0" cy="6" rx="15" ry="20" fill="#f5f2e8" />
+  <circle cx="0" cy="-16" r="10" fill="#2f7d4a" />
+  <path d="M-5 -24 L0 -34 L5 -24 Z" fill="#ffb300" />
+{:else if id === 'U'}
+  <rect x="-50" y="-50" width="100" height="100" fill="#3f9fe0" />
+  <g transform={links[0] || links[1] ? 'rotate(90)' : ''}>
+    <rect x="-50" y="-34" width="100" height="68" fill="#b98348" />
+    {#each [-36, -18, 0, 18, 36] as x}<path d="M{x} -34 V34" stroke="#8a5a2c" stroke-width="3" />{/each}
+    <rect x="-50" y="-40" width="100" height="8" fill="#7a4a24" />
+    <rect x="-50" y="32" width="100" height="8" fill="#7a4a24" />
+  </g>
+{:else if id === 'Q'}
+  <rect x="-34" y="-44" width="68" height="64" rx="3" fill="#f4f1ea" stroke="#c9c2b4" stroke-width="3" />
+  <path d="M-34 -12 H34" stroke="#8d3b2c" stroke-width="5" />
+  <rect x="-16" y="12" width="32" height="32" fill="#e8e3d8" stroke="#c9c2b4" stroke-width="3" />
+  <circle cx="0" cy="28" r="12" fill="#4a8f7a" />
+  <circle cx="0" cy="28" r="4" fill="#e0b33a" />
+{:else if id === 'V'}
+  <rect x="-44" y="-44" width="88" height="88" rx="6" fill="#6b4a2f" />
+  {#each [-26, 0, 26] as y, k}
+    <rect x="-40" y={y - 8} width="80" height="16" rx="4" fill="#7d5636" />
+    {#each [-28, -9, 10, 29] as x}
+      {#if k === 1}<path d="M{x} {y - 6} l-4 8 h8 Z" fill="#4caf50" /><circle cx={x} cy={y + 4} r="3" fill="#ff8c1a" />
+      {:else}<circle cx={x} cy={y} r="8" fill={k ? '#7cc35a' : '#a7d36f'} />{/if}
+    {/each}
+  {/each}
+{:else if id === 'I'}
+  <path d="M-46 40 L-10 -40 L4 -22 L12 -34 L46 40 Z" fill="#8a8f86" />
+  <path d="M-10 -40 L4 -22 L12 -34 L22 -12 L10 -16 L0 -8 L-10 -18 L-20 -18 Z" fill="#f7fbff" />
+  <path d="M-46 40 L-10 -40 L-4 40 Z" fill="#7c8178" />
+{:else if id === 'S'}
+  <circle cy="10" r="26" fill="#c62828" />
+  <path d="M-14 -6 h28 v32 h-28 Z" fill="#ffffff" />
+  {#each [0, 10, 20] as y}<circle cx="0" cy={y - 2} r="3" fill="#ffd54f" />{/each}
+  <circle cy="-20" r="18" fill="#f1c7a0" />
+  <ellipse cy="-30" rx="26" ry="10" fill="#1d1b1c" />
+  <rect x="-13" y="-46" width="26" height="16" rx="3" fill="#1d1b1c" />
+  <path d="M-8 -14 h16" stroke="#9e9e9e" stroke-width="4" stroke-linecap="round" />
+{:else if id === 'f'}
+  <path d="M-8 -24 Q-14 -38 -18 -40 M8 -24 Q14 -38 18 -40" stroke="#1d2350" stroke-width="2.5" fill="none" stroke-linecap="round" />
+  <circle cx="-18" cy="-40" r="3.5" fill="#ff8fb1" />
+  <circle cx="18" cy="-40" r="3.5" fill="#ff8fb1" />
+  <ellipse cx="-19" cy="-20" rx="13" ry="9" fill="#ffffff" fill-opacity="0.85" transform="rotate(-30 -19 -20)" />
+  <ellipse cx="19" cy="-20" rx="13" ry="9" fill="#ffffff" fill-opacity="0.85" transform="rotate(30 19 -20)" />
+  <circle r="25" fill="#ffd23f" />
+  <path d="M-25 8 Q0 18 25 8 A25 25 0 0 1 -25 8 Z" fill="#ffb627" />
+  <circle cx="-9" cy="-5" r="5" fill="#1d2350" />
+  <circle cx="9" cy="-5" r="5" fill="#1d2350" />
+  <path d="M-7 5 Q0 11 7 5" stroke="#1d2350" stroke-width="2.5" fill="none" stroke-linecap="round" />
 {:else if id === 'start'}
   <circle r="40" fill="rgba(255,255,255,0.4)" />
 {/if}

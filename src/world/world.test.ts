@@ -72,7 +72,7 @@ describe('Drehen', () => {
 describe('Beispielwelt', () => {
   it('hat Kühe, Schafe und Hühner, das Schafgehege ist zu', () => {
     const animals = spawnAnimals(sampleWorld(), () => 0.5);
-    expect(new Set(animals.map((a) => a.kind))).toEqual(new Set(['C', 'O', 'J']));
+    expect(new Set(animals.map((a) => a.kind))).toEqual(new Set(['C', 'O', 'J', 'X']));
     const pen = animals.find((a) => Math.floor(a.x) === 11 && Math.floor(a.y) === 9)!;
     expect(pen.pasture.size).toBe(3);
   });
