@@ -1,0 +1,195 @@
+import { isElement, isSolid, type ElementId } from './elements';
+
+export interface Pos {
+  x: number;
+  y: number;
+}
+
+/** Eine selbst gebaute Welt. `rows[y][x]` ist ein Baustein-Zeichen (siehe elements.ts) */
+export interface WorldMap {
+  id: string;
+  name: string;
+  rows: string[];
+  /** Wo Findus beim Losspazieren steht */
+  start: Pos;
+  created: number;
+  updated: number;
+}
+
+export const SIZES = {
+  klein: { w: 12, h: 9 },
+  mittel: { w: 16, h: 12 },
+  gross: { w: 24, h: 16 },
+} as const;
+export type SizeName = keyof typeof SIZES;
+
+export const width = (w: WorldMap) => w.rows[0]?.length ?? 0;
+export const height = (w: WorldMap) => w.rows.length;
+
+export function cell(w: WorldMap, x: number, y: number): string {
+  if (y < 0 || y >= w.rows.length || x < 0 || x >= w.rows[y].length) return '#';
+  return w.rows[y][x];
+}
+
+/** Rand und feste Bausteine blockieren */
+export const blocked = (w: WorldMap, x: number, y: number) => isSolid(cell(w, x, y));
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+export function createWorld(name: string, size: SizeName = 'mittel'): WorldMap {
+  const { w, h } = SIZES[size];
+  const now = Date.now();
+  return {
+    id: uid(),
+    name,
+    rows: Array.from({ length: h }, () => '.'.repeat(w)),
+    start: { x: Math.floor(w / 2), y: Math.floor(h / 2) },
+    created: now,
+    updated: now,
+  };
+}
+
+/**
+ * Setzt einen Baustein. Auf Findus' Startfeld darf nichts Festes stehen;
+ * dann bleibt die Welt unverändert und die Funktion gibt false zurück.
+ */
+export function place(w: WorldMap, x: number, y: number, id: ElementId): boolean {
+  if (cell(w, x, y) === '#' || cell(w, x, y) === id) return false;
+  if (isSolid(id) && w.start.x === x && w.start.y === y) return false;
+  const row = w.rows[y];
+  w.rows = w.rows.map((r, k) => (k === y ? row.slice(0, x) + id + row.slice(x + 1) : r));
+  w.updated = Date.now();
+  return true;
+}
+
+/** Findus' Startfeld verschieben (nur auf begehbare Felder) */
+export function moveStart(w: WorldMap, x: number, y: number): boolean {
+  if (blocked(w, x, y)) return false;
+  w.start = { x, y };
+  w.updated = Date.now();
+  return true;
+}
+
+/** Felder, die Findus vom Start aus erreichen kann */
+export function reachable(w: WorldMap, from: Pos = w.start): Set<string> {
+  const seen = new Set<string>();
+  if (blocked(w, from.x, from.y)) return seen;
+  const queue: Pos[] = [from];
+  seen.add(`${from.x},${from.y}`);
+  while (queue.length) {
+    const p = queue.shift()!;
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const q = { x: p.x + dx, y: p.y + dy };
+      const k = `${q.x},${q.y}`;
+      if (seen.has(k) || blocked(w, q.x, q.y)) continue;
+      seen.add(k);
+      queue.push(q);
+    }
+  }
+  return seen;
+}
+
+/**
+ * Sucht ein Feld für ein neues „?“: erreichbar, nicht zu nah und nicht zu weit von Findus,
+ * und nicht neben einem anderen „?“. Gibt null zurück, wenn es keins gibt.
+ */
+export function pickSpawn(w: WorldMap, player: Pos, taken: Pos[], rnd: () => number = Math.random, facing?: number): Pos | null {
+  const reach = reachable(w, { x: Math.floor(player.x), y: Math.floor(player.y) });
+  const all = [...reach].map((k) => {
+    const [x, y] = k.split(',').map(Number);
+    return { x, y };
+  });
+  const dist = (a: Pos, b: Pos) => Math.hypot(a.x + 0.5 - b.x, a.y + 0.5 - b.y);
+  const farFromOthers = (p: Pos) => taken.every((t) => Math.abs(t.x - p.x) + Math.abs(t.y - p.y) >= 3);
+  // Blickrichtung (Bogenmaß, 0 = nach unten auf der Karte): erst vor Findus suchen, dann überall
+  const ahead = (p: Pos) => facing === undefined || (Math.sin(facing) * (p.x + 0.5 - player.x) + Math.cos(facing) * (p.y + 0.5 - player.y)) / dist(p, player) > 0.4;
+  for (const [min, max, front] of [
+    [2.5, 7, true],
+    [2.5, 7, false],
+    [1.5, 12, false],
+    [1.2, Infinity, false],
+  ] as const) {
+    const options = all.filter((p) => {
+      const d = dist(p, player);
+      return d >= min && d <= max && farFromOthers(p) && (!front || ahead(p));
+    });
+    if (options.length) return options[Math.floor(rnd() * options.length) % options.length];
+  }
+  return null;
+}
+
+/**
+ * Bewegt einen Kreis (Findus, Radius r in Feldern) und lässt ihn an festen Feldern entlanggleiten.
+ * Positionen in Feld-Einheiten, (0,0) ist die obere linke Ecke der Karte.
+ */
+export function slide(w: WorldMap, from: Pos, to: Pos, r: number): Pos {
+  const hits = (px: number, py: number) => {
+    for (let y = Math.floor(py - r); y <= Math.floor(py + r); y++) {
+      for (let x = Math.floor(px - r); x <= Math.floor(px + r); x++) {
+        if (!blocked(w, x, y)) continue;
+        const cx = Math.max(x, Math.min(px, x + 1));
+        const cy = Math.max(y, Math.min(py, y + 1));
+        if ((px - cx) ** 2 + (py - cy) ** 2 < r * r) return true;
+      }
+    }
+    return false;
+  };
+  let x = from.x;
+  let y = from.y;
+  if (!hits(to.x, y)) x = to.x;
+  if (!hits(x, to.y)) y = to.y;
+  return { x, y };
+}
+
+/** Prüft gespeicherte Daten und repariert, was nicht passt */
+export function sanitize(raw: unknown): WorldMap | null {
+  const w = raw as WorldMap;
+  if (!w || typeof w.id !== 'string' || !Array.isArray(w.rows) || w.rows.length === 0) return null;
+  const width = Math.max(...w.rows.map((r) => (typeof r === 'string' ? r.length : 0)));
+  if (width === 0) return null;
+  const rows = w.rows.map((r) =>
+    Array.from({ length: width }, (_, x) => {
+      const c = typeof r === 'string' ? r[x] : undefined;
+      return c && isElement(c) ? c : '.';
+    }).join(''),
+  );
+  const out: WorldMap = {
+    id: w.id,
+    name: typeof w.name === 'string' && w.name ? w.name : 'Meine Welt',
+    rows,
+    start: { x: Number(w.start?.x) || 0, y: Number(w.start?.y) || 0 },
+    created: Number(w.created) || Date.now(),
+    updated: Number(w.updated) || Date.now(),
+  };
+  if (blocked(out, out.start.x, out.start.y)) {
+    const free = rows.flatMap((r, y) => [...r].map((c, x) => ({ x, y, c }))).find((p) => !isSolid(p.c));
+    if (!free) return null;
+    out.start = { x: free.x, y: free.y };
+  }
+  return out;
+}
+
+/** Eine fertige Beispielwelt, damit man sofort losspazieren kann */
+export function sampleWorld(): WorldMap {
+  const rows = [
+    'PPPPTPPPTPPPPPPP',
+    'P..F...D....F.GP',
+    'T.HM.MHD.T..B..P',
+    'P.FDDDDD..F....T',
+    'P..D.F.D..WWW..P',
+    'T..D...DDDWWW.RP',
+    'P.LDN..D..WWW..P',
+    'PF.D...DF.....FT',
+    'P.ZZZ.ADDDDDD..P',
+    'P.ZCE..D..K.T.GP',
+    'PF.....D.F...R.P',
+    'PPTPPPPPPPPTPPPP',
+  ];
+  const now = Date.now();
+  return { id: 'beispiel', name: 'Findus’ Dorf', rows, start: { x: 7, y: 7 }, created: now, updated: now };
+}

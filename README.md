@@ -1,0 +1,67 @@
+# Findus Welt
+
+Die nächste Stufe nach [„Funki und die Welt der Lichter“](https://github.com/pDanPos/learn_coding):
+Kinder bauen in 2D ihre eigene Welt und laufen danach in 3D mit **Findus**, einem Appenzeller Sennenhund,
+hindurch. Immer wieder tauchen **„?“** auf. Läuft Findus hinein, öffnet sich ein Mini-Game: ein Rätsel aus
+Funkis Welten, bei dem Findus Knochen ausgräbt. Die Rätsel werden Schritt für Schritt schwerer.
+
+## Stand: erste Version
+
+- **Startseite** mit allen gebauten Welten (Vorschaubild), „Neue Welt bauen“ in drei Größen und der fertigen
+  Beispielwelt „Findus’ Dorf“.
+- **2D-Bauplatz:** Bausteine antippen und auf das Raster malen (auch mit dem Finger ziehen). 18 Bausteine:
+  Wiese, Weg, Wasser, Baum, Tanne, Busch, Blumen, Pilze, Stein, Mauer, Zaun, Haus, Stall, Laterne, Brunnen,
+  Bank, Heuballen und Kuh. Mauern und Zäune verbinden sich mit ihren Nachbarn. Mit dem Findus-Baustein
+  stellt man den Startplatz um. Rückgängig, Alles wegräumen, Name der Welt.
+- **3D-Rundgang** (three.js): Findus mit schwarzem Fell, weißer Blesse, Brust und Pfoten, braunen Abzeichen,
+  rotem Halsband und geringelter Rute. Er läuft, wedelt und hüpft beim „Wuff!“. Die Kamera folgt von hinten.
+  **Steuerung am unteren Rand:** drehen links, vorwärts, rückwärts, drehen rechts (gedrückt halten, mehrere
+  Finger gleichzeitig gehen) und der Wuff-Knopf. Am Computer gehen auch Pfeiltasten/WASD und die Leertaste.
+- **„?“:** Bis zu drei gleichzeitig, ein neues alle paar Sekunden, am liebsten vor Findus und immer auf einem
+  Feld, das er erreichen kann. Ein Wegweiser oben zeigt die Richtung zum nächsten „?“.
+- **Mini-Games:** Jedes „?“ öffnet das erste noch ungelöste Rätsel. Reihenfolge:
+
+  | Stufe | Herkunft | Neu dabei |
+  | --- | --- | --- |
+  | Blumenwiese (5) | Funki-Welt 1 | Reihenfolge planen, Fehler suchen |
+  | Wald (6) | Funki-Welt 2 | Wiederhole-Karte (Schleifen) |
+  | Höhle (5) | Funki-Welt 3 | Zauberkiste (eigene Befehle) |
+  | Bach (5) | Funki-Welt 4 | Wenn-dann-Regeln auf farbigen Steinen |
+  | Schreibstube (6) | Funki-Welt 6 | Python mit `for` und Einrücken |
+  | Profi (7) | neu | längere Schleifen, mehrere Schleifen, zwei Fehler auf einmal |
+
+  Sind alle 34 gelöst, kommen zufällige Rätsel aus Welt 6 und Profi, also nie leichter als Welt 6.
+  Hilfe wie bei Funki: Glühbirne zeigt eine Spur, nach zwei Fehlversuchen kommt sie von allein.
+  Sterne: 3 beim ersten Versuch ohne Tipp. „Später“ schließt das Rätsel, das „?“ kommt woanders wieder.
+- Findus liest die Aufgaben mit der Sprachausgabe des Geräts vor (Lautsprecher-Knopf schaltet das ab).
+- Alles wird im Browser gespeichert (localStorage). Läuft als Web-App und offline.
+
+## Entwickeln
+
+```bash
+npm install
+npm run dev      # Entwicklungsserver, im WLAN auch vom iPad erreichbar
+npm test         # Rätsel lösbar? Welt-Logik (Laufen, „?“-Plätze, Speichern)
+npm run check    # Typprüfung
+npm run build    # fertige App in dist/
+```
+
+### Aufbau
+
+```
+src/engine/     Rätsel-Logik aus Funki (Interpreter, Regeln, Python-Zeilen), Level, Reihenfolge
+src/world/      Bausteine und Welt-Karte: bauen, Kollision, Plätze für „?“
+src/three/      3D: Szene, Findus, Modelle der Bausteine
+src/components/ Bildschirme (Start, Bauplatz, Rundgang, Mini-Game) in Svelte 5
+src/lib/        Speichern, Geräusche, Sprachausgabe
+```
+
+Ein neues Rätsel ist ein Eintrag in `src/engine/levels.ts` (Karte als Text: `S` Findus, `L` Knochen,
+`T` Baum, `R` Stein, `F` Blume, `r b y` farbige Steine). Ein neuer Baustein braucht einen Eintrag in
+`src/world/elements.ts`, ein Bild in `src/components/ElementIcon.svelte` und ein Modell in `src/three/models.ts`.
+
+## Aufs iPad bringen
+
+1. Unter *Settings → Pages* als Quelle „GitHub Actions“ wählen.
+2. Nach jedem Push auf `main` wird die App unter `https://<benutzer>.github.io/findus_welt/` veröffentlicht.
+3. Auf dem iPad in Safari öffnen, „Teilen“ → „Zum Home-Bildschirm“.
