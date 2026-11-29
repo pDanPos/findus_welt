@@ -1,0 +1,352 @@
+import * as THREE from 'three';
+import { isElement } from '../world/elements';
+import { blocked, cell, height, pickSpawn, slide, width, type Pos, type WorldMap } from '../world/world';
+import { createFindus, type Findus } from './findus';
+import { at, mesh, seeded } from './materials';
+import { buildElement, S } from './models';
+
+export interface Input {
+  forward: boolean;
+  back: boolean;
+  left: boolean;
+  right: boolean;
+}
+
+interface Marker {
+  tile: Pos;
+  group: THREE.Group;
+  born: number;
+}
+
+/** Wie viele „?“ höchstens gleichzeitig in der Welt sind, und wie oft ein neues kommt */
+const MAX_MARKERS = 3;
+const SPAWN_EVERY = 5;
+const SPEED = 2.1; // Felder pro Sekunde
+const TURN = 2.5; // Bogenmaß pro Sekunde
+const RADIUS = 0.32; // Findus in Feldern
+
+function questionTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#ffd23f';
+  g.beginPath();
+  g.arc(64, 64, 58, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = 8;
+  g.strokeStyle = '#e09a00';
+  g.stroke();
+  g.fillStyle = '#5a3a00';
+  g.font = 'bold 92px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('?', 64, 70);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * Die 3D-Welt zum Durchlaufen: baut die Karte aus Bausteinen, bewegt Findus,
+ * lässt immer wieder „?“ erscheinen und meldet, wenn Findus in eins hineinläuft.
+ */
+export class WalkScene {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(55, 1, 0.1, 200);
+  private findus: Findus;
+  private markers: Marker[] = [];
+  private qTex = questionTexture();
+  private clock = new THREE.Timer();
+  private raf = 0;
+  private time = 0;
+  private lastSpawn = -2.5;
+  private paused = false;
+  private pos: Pos;
+  private heading = Math.PI; // schaut nach „oben“ auf der Karte
+  private camPos = new THREE.Vector3();
+  private cows: THREE.Object3D[] = [];
+  private water: THREE.Mesh[] = [];
+  private ro: ResizeObserver;
+  input: Input = { forward: false, back: false, left: false, right: false };
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private world: WorldMap,
+    private onQuestion: () => void,
+    private onStep?: () => void,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.pos = { x: world.start.x + 0.5, y: world.start.y + 0.5 };
+    this.heading = this.bestHeading();
+
+    this.buildWorld();
+    this.findus = createFindus();
+    this.scene.add(this.findus.root);
+    this.place();
+    this.camPos.copy(this.cameraTarget());
+
+    this.ro = new ResizeObserver(() => this.resize());
+    this.ro.observe(canvas);
+    this.resize();
+    this.loop();
+  }
+
+  /** Startblick in die Richtung mit dem meisten Platz */
+  private bestHeading(): number {
+    const { x, y } = this.world.start;
+    let best = Math.PI;
+    let room = -1;
+    for (const [h, dx, dy] of [
+      [Math.PI, 0, -1],
+      [0, 0, 1],
+      [Math.PI / 2, 1, 0],
+      [-Math.PI / 2, -1, 0],
+    ]) {
+      let n = 0;
+      while (n < 6 && !this.blockedAt(x + dx * (n + 1), y + dy * (n + 1))) n++;
+      if (n > room) {
+        room = n;
+        best = h;
+      }
+    }
+    return best;
+  }
+
+  private blockedAt(x: number, y: number) {
+    return blocked(this.world, x, y);
+  }
+
+  private buildWorld() {
+    const w = width(this.world);
+    const h = height(this.world);
+    const sky = new THREE.Color('#9fd7ff');
+    this.scene.background = sky;
+    this.scene.fog = new THREE.Fog(sky, 28, 70);
+
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#6b8f4e', 1.4));
+    const sun = new THREE.DirectionalLight('#fff4dc', 2.2);
+    sun.position.set(w * S * 0.3 - 14, 30, h * S * 0.3 - 18);
+    sun.target.position.set((w * S) / 2, 0, (h * S) / 2);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const half = Math.max(w, h) * S * 0.75;
+    Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 120 });
+    sun.shadow.bias = -0.0008;
+    this.scene.add(sun, sun.target);
+
+    // Wiese der Welt (mit leicht wechselnden Grüntönen) und Landschaft drumherum
+    const ground = new THREE.PlaneGeometry(w * S, h * S, w, h).toNonIndexed();
+    const colors: number[] = [];
+    const pos = ground.getAttribute('position');
+    const tmp = new THREE.Color();
+    for (let i = 0; i < pos.count; i += 6) {
+      const tx = Math.floor((pos.getX(i) + (w * S) / 2) / S);
+      const ty = Math.floor((-pos.getY(i) + (h * S) / 2) / S);
+      tmp.set('#7cc35a').offsetHSL(0, 0, (seeded(tx, ty, 99) - 0.5) * 0.05);
+      for (let k = 0; k < 6; k++) colors.push(tmp.r, tmp.g, tmp.b);
+    }
+    ground.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const grass = new THREE.Mesh(ground, new THREE.MeshLambertMaterial({ vertexColors: true }));
+    grass.rotation.x = -Math.PI / 2;
+    grass.position.set((w * S) / 2, 0, (h * S) / 2);
+    grass.receiveShadow = true;
+    this.scene.add(grass);
+
+    const outside = mesh(new THREE.PlaneGeometry(400, 400), '#6aad4c', { shadow: false });
+    outside.rotation.x = -Math.PI / 2;
+    outside.position.set((w * S) / 2, -0.02, (h * S) / 2);
+    this.scene.add(outside);
+
+    // Sanfte Hügel am Horizont (Appenzeller Land)
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * Math.PI * 2;
+      const d = Math.max(w, h) * S * 0.9 + 12 + seeded(k, 1) * 10;
+      const hill = mesh(new THREE.SphereGeometry(10 + seeded(k, 2) * 8, 16, 10), k % 2 ? '#79b85a' : '#6fae52', { shadow: false });
+      hill.scale.y = 0.45;
+      this.scene.add(at(hill, (w * S) / 2 + Math.cos(a) * d, -2, (h * S) / 2 + Math.sin(a) * d));
+    }
+    // Niedriger Holzzaun als Rand der Welt
+    const fence = new THREE.Group();
+    const rail = (x: number, z: number, lx: number, lz: number) => {
+      for (const y of [0.3, 0.6]) fence.add(at(mesh(new THREE.BoxGeometry(lx, 0.07, lz), '#a0703c', { shadow: false }), x, y, z));
+    };
+    rail((w * S) / 2, -0.15, w * S, 0.07);
+    rail((w * S) / 2, h * S + 0.15, w * S, 0.07);
+    rail(-0.15, (h * S) / 2, 0.07, h * S);
+    rail(w * S + 0.15, (h * S) / 2, 0.07, h * S);
+    this.scene.add(fence);
+
+    const ctx = { x: 0, y: 0, at: (x: number, y: number) => cell(this.world, x, y) };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const c = cell(this.world, x, y);
+        if (!isElement(c)) continue;
+        const o = buildElement(c, { ...ctx, x, y });
+        if (!o) continue;
+        o.position.x += (x + 0.5) * S;
+        o.position.z += (y + 0.5) * S;
+        this.scene.add(o);
+        if (o.userData.cowHead) this.cows.push(o.userData.cowHead);
+        o.traverse((m) => {
+          if (m.userData.water) this.water.push(m as THREE.Mesh);
+        });
+      }
+    }
+  }
+
+  private resize() {
+    const r = this.canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    this.renderer.setSize(r.width, r.height, false);
+    this.camera.aspect = r.width / r.height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private place() {
+    this.findus.root.position.x = this.pos.x * S;
+    this.findus.root.position.z = this.pos.y * S;
+    this.findus.root.rotation.y = this.heading;
+  }
+
+  private cameraTarget(): THREE.Vector3 {
+    const back = 5.6;
+    return new THREE.Vector3(this.pos.x * S - Math.sin(this.heading) * back, 3.9, this.pos.y * S - Math.cos(this.heading) * back);
+  }
+
+  private spawn() {
+    const tile = pickSpawn(
+      this.world,
+      this.pos,
+      this.markers.map((m) => m.tile),
+      Math.random,
+      this.heading,
+    );
+    if (!tile) return;
+    const group = new THREE.Group();
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.qTex, depthWrite: false }));
+    sprite.scale.setScalar(1.1);
+    sprite.position.y = 1.3;
+    group.add(sprite);
+    const ring = mesh(new THREE.RingGeometry(0.45, 0.62, 24), '#ffd23f', { glow: true });
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.05;
+    group.add(ring);
+    const beam = mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.2, 8), '#fff2b3', { opacity: 0.5 });
+    beam.position.y = 0.6;
+    group.add(beam);
+    group.position.set((tile.x + 0.5) * S, 0, (tile.y + 0.5) * S);
+    group.scale.setScalar(0.01);
+    this.scene.add(group);
+    this.markers.push({ tile, group, born: this.time });
+  }
+
+  private removeMarker(m: Marker) {
+    this.scene.remove(m.group);
+    m.group.traverse((o) => {
+      if ((o as THREE.Sprite).isSprite) ((o as THREE.Sprite).material as THREE.Material).dispose();
+    });
+    this.markers = this.markers.filter((x) => x !== m);
+  }
+
+  private stepAcc = 0;
+  private update(dt: number) {
+    this.time += dt;
+    const i = this.input;
+    if (!this.paused) {
+      const turn = (i.left ? 1 : 0) - (i.right ? 1 : 0);
+      this.heading += turn * TURN * dt;
+      const move = (i.forward ? 1 : 0) - (i.back ? 0.6 : 0);
+      if (move) {
+        const to = { x: this.pos.x + Math.sin(this.heading) * move * SPEED * dt, y: this.pos.y + Math.cos(this.heading) * move * SPEED * dt };
+        this.pos = slide(this.world, this.pos, to, RADIUS);
+        this.stepAcc += dt;
+        if (this.stepAcc > 0.28) {
+          this.stepAcc = 0;
+          this.onStep?.();
+        }
+      }
+      this.findus.update(dt, move || (turn ? 0.5 : 0));
+      this.place();
+
+      if (this.markers.length < MAX_MARKERS && this.time - this.lastSpawn > SPAWN_EVERY) {
+        this.lastSpawn = this.time;
+        this.spawn();
+      }
+      for (const m of this.markers) {
+        if (Math.hypot(m.tile.x + 0.5 - this.pos.x, m.tile.y + 0.5 - this.pos.y) < 0.6) {
+          this.removeMarker(m);
+          this.paused = true;
+          this.onQuestion();
+          break;
+        }
+      }
+    }
+    for (const m of this.markers) {
+      const age = this.time - m.born;
+      const s = Math.min(1, age * 2.5);
+      m.group.scale.setScalar(s < 1 ? s * (1.2 - 0.2 * s) : 1);
+      m.group.children[0].position.y = 1.3 + Math.sin(this.time * 2.5 + m.tile.x) * 0.15;
+    }
+    for (const [k, head] of this.cows.entries()) head.rotation.x = 0.3 + Math.sin(this.time * 0.8 + k) * 0.25;
+
+    const target = this.cameraTarget();
+    this.camPos.lerp(target, 1 - Math.exp(-dt * 4));
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.pos.x * S + Math.sin(this.heading) * 1.5, 0.9, this.pos.y * S + Math.cos(this.heading) * 1.5);
+  }
+
+  private loop = () => {
+    this.clock.update();
+    const dt = Math.min(0.05, this.clock.getDelta());
+    this.update(dt);
+    this.renderer.render(this.scene, this.camera);
+    this.raf = requestAnimationFrame(this.loop);
+  };
+
+  /** Nach dem Mini-Game weiterlaufen */
+  resume() {
+    this.paused = false;
+    this.input = { forward: false, back: false, left: false, right: false };
+    this.lastSpawn = this.time;
+    this.clock.update();
+  }
+
+  bark() {
+    this.findus.jump();
+  }
+
+  /** Richtung zum nächsten „?“, relativ zur Blickrichtung (0 = geradeaus, positiv = links), und Abstand in Feldern */
+  nearestQuestion(): { angle: number; dist: number } | null {
+    let best: { angle: number; dist: number } | null = null;
+    for (const m of this.markers) {
+      const dx = m.tile.x + 0.5 - this.pos.x;
+      const dy = m.tile.y + 0.5 - this.pos.y;
+      const dist = Math.hypot(dx, dy);
+      if (best && dist >= best.dist) continue;
+      let angle = Math.atan2(dx, dy) - this.heading;
+      angle = Math.atan2(Math.sin(angle), Math.cos(angle));
+      best = { angle, dist };
+    }
+    return best;
+  }
+
+  /** Für Tests und den Bildschirm: wie viele „?“ gerade da sind */
+  get questionCount() {
+    return this.markers.length;
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf);
+    this.ro.disconnect();
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+    });
+    this.qTex.dispose();
+    this.renderer.dispose();
+  }
+}

@@ -1,0 +1,49 @@
+/** Kleine Geräusche, direkt erzeugt (keine Dateien nötig) */
+let ctx: AudioContext | null = null;
+
+export function audio(): AudioContext | null {
+  try {
+    ctx ??= new AudioContext();
+    if (ctx.state === 'suspended') void ctx.resume();
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+function tone(freq: number, dur: number, type: OscillatorType = 'sine', delay = 0, vol = 0.18, slide?: number) {
+  const c = audio();
+  if (!c) return;
+  const t = c.currentTime + delay;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(c.destination);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+}
+
+export const sound = {
+  tap: () => tone(660, 0.08, 'triangle', 0, 0.1),
+  step: () => tone(420, 0.06, 'triangle', 0, 0.06),
+  dig: () => {
+    tone(300, 0.08, 'square', 0, 0.06);
+    tone(880, 0.18, 'triangle', 0.08, 0.14);
+  },
+  bump: () => tone(160, 0.25, 'sawtooth', 0, 0.12, 90),
+  pop: () => tone(500, 0.25, 'sine', 0, 0.15, 1100),
+  question: () => {
+    tone(660, 0.12, 'triangle');
+    tone(990, 0.2, 'triangle', 0.1);
+  },
+  win: () => [523, 659, 784, 1046].forEach((f, k) => tone(f, 0.25, 'triangle', k * 0.12, 0.16)),
+  bark: () => {
+    tone(520, 0.09, 'sawtooth', 0, 0.16, 300);
+    tone(560, 0.11, 'sawtooth', 0.16, 0.16, 280);
+  },
+};
