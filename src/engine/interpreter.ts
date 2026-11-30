@@ -9,7 +9,8 @@ export const DELTA: Record<Dir, Pos> = {
 
 const BLOCKING = new Set(['T', 'R']);
 
-export function parseLevel(def: LevelDef): ParsedLevel {
+/** `lenient`: für die Rätsel-Werkstatt, wo Findus oder Knochen noch fehlen dürfen */
+export function parseLevel(def: LevelDef, lenient = false): ParsedLevel {
   const tiles = def.map.map((row) => row.split(''));
   const height = tiles.length;
   const width = tiles[0]?.length ?? 0;
@@ -22,6 +23,7 @@ export function parseLevel(def: LevelDef): ParsedLevel {
       if (t === 'L') lanterns.push({ x, y });
     });
   });
+  if (lenient) return { def, width, height, start: start ?? { x: -9, y: -9 }, lanterns, tiles };
   if (!start) throw new Error(`Level ${def.id}: kein Startfeld`);
   if (lanterns.length === 0) throw new Error(`Level ${def.id}: keine Laterne`);
   return { def, width, height, start, lanterns, tiles };

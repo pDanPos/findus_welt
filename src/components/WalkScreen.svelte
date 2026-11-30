@@ -7,6 +7,7 @@
   import { announce, flag, solve, solvedIds, store, save } from '../lib/store.svelte';
   import { collarColor } from '../lib/album';
   import { EXTRA_KINDS, levelFor, type ExtraKind } from '../engine/extra';
+  import { checkPuzzle } from '../engine/custom';
   import ExtraGame from './ExtraGame.svelte';
   import Album from './Album.svelte';
   import { WalkScene } from '../three/scene';
@@ -66,7 +67,11 @@
     sound.question();
     store.questions += 1;
     save();
-    if (solvedIds().length >= 3 && store.questions % 3 === 0) extra = EXTRA_KINDS[(store.questions / 3) % EXTRA_KINDS.length];
+    const own = world.puzzles ?? [];
+    const pick = own[Math.floor(store.questions / 4) % Math.max(1, own.length)];
+    const ownLevel = own.length && store.questions % 4 === 2 && pick ? checkPuzzle(pick, world.name) : null;
+    if (ownLevel?.ok) level = ownLevel.def;
+    else if (solvedIds().length >= 3 && store.questions % 3 === 0) extra = EXTRA_KINDS[(store.questions / 3) % EXTRA_KINDS.length];
     else level = nextLevel(solvedIds(), store.last);
   }
   function talk(who: 'S' | 'f', text: string) {
@@ -312,7 +317,11 @@
 
   function done(stars: number) {
     const won = (!!level || !!extra) && stars > 0;
-    if (level && stars > 0) solve(level.id, stars);
+    const own = !!level && !tierOf(level.id);
+    if (own) {
+      if (stars > 0) store.total += 1;
+      save();
+    } else if (level && stars > 0) solve(level.id, stars);
     else if (level) {
       store.last = level.id;
       save();
@@ -350,7 +359,7 @@
     <button class="round" onclick={onhome} aria-label="Zur Startseite"><Icon name="home" /></button>
     <button class="round" onclick={() => onedit(world.id)} aria-label="Welt umbauen"><Icon name="hammer" /></button>
     <span class="pill" title="Gelöste Rätsel">🦴 {store.total}{#if solved < ALL_LEVELS.length}<small class="of">&nbsp;· {solved}/{ALL_LEVELS.length}</small>{/if}</span>
-    <span class="pill tier" style="--c:{tierOf(upcoming.id).color}">{solved < ALL_LEVELS.length ? `Nächstes Rätsel: ${tierOf(upcoming.id).name}` : `Bonus-Rätsel: ${tierOf(upcoming.id).name}`}</span>
+    <span class="pill tier" style="--c:{tierOf(upcoming.id)!.color}">{solved < ALL_LEVELS.length ? `Nächstes Rätsel: ${tierOf(upcoming.id)!.name}` : `Bonus-Rätsel: ${tierOf(upcoming.id)!.name}`}</span>
     <button class="round sky album" onclick={() => { album = true; stickUp(); }} aria-label="Album">📒</button>
     <button class="round sky" onclick={nextTime} aria-label="Tageszeit: {timeNow.name}">{timeNow.icon}</button>
     <button class="round sky" onclick={nextWeather} aria-label="Wetter: {weatherNow.name}">{weatherNow.icon}</button>

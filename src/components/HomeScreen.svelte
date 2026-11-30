@@ -7,6 +7,9 @@
   import Icon from './Icon.svelte';
   import type { ElementId } from '../world/elements';
   import Album from './Album.svelte';
+  import ShareDialog from './ShareDialog.svelte';
+  import ReceiveDialog from './ReceiveDialog.svelte';
+  import type { WorldMap } from '../world/world';
 
   let { onedit, onwalk }: { onedit: (id: string) => void; onwalk: (id: string) => void } = $props();
 
@@ -14,6 +17,8 @@
   let confirmDelete: string | null = $state(null);
   let choosing = $state(false);
   let album = $state(false);
+  let sharing: WorldMap | null = $state(null);
+  let receiving = $state(false);
 
   function create(size: SizeName) {
     const w = createWorld(`Welt ${store.worlds.length + 1}`, size);
@@ -35,6 +40,7 @@
       <p>Bau deine Welt und lauf mit Findus hindurch. Jedes <b class="q">?</b> ist ein Rätsel!</p>
     </div>
     <button class="pill albumbtn" onclick={() => (album = true)}>📒 Album</button>
+    <button class="pill albumbtn" onclick={() => (receiving = true)}>📥 Welt empfangen</button>
     <span class="pill progress" title="Gelöste Rätsel">
       🦴 {store.total} {store.total === 1 ? 'Rätsel' : 'Rätsel'} gelöst
       {#if solved < ALL_LEVELS.length}<small>({solved} von {ALL_LEVELS.length} verschiedenen)</small>{:else}<small>(alle {ALL_LEVELS.length} geschafft!)</small>{/if}
@@ -63,6 +69,7 @@
         <div class="actions">
           <button class="go small" onclick={() => onwalk(w.id)}><span class="ic"><Icon name="walk" /></span>Spielen</button>
           <button class="round" onclick={() => onedit(w.id)} aria-label="Bauen"><Icon name="hammer" /></button>
+          <button class="round" onclick={() => (sharing = w)} aria-label="Teilen"><Icon name="share" /></button>
           {#if confirmDelete === w.id}
             <button class="round danger" onclick={() => { deleteWorld(w.id); confirmDelete = null; }} aria-label="Wirklich löschen"><Icon name="check" /></button>
           {:else}
@@ -75,9 +82,7 @@
       </article>
     {/each}
   </section>
-  {#if !store.worlds.some((w) => w.id.startsWith('beispiel'))}
-    <button class="link" onclick={restoreSample}>Beispielwelt „Findus’ Dorf“ wiederholen</button>
-  {/if}
+  <button class="link" onclick={restoreSample}>Neue Beispielwelt „Findus’ Dorf“ holen</button>
 
   {#if choosing}
     <div class="dialog" role="dialog" aria-label="Wie groß soll die Welt werden?">
@@ -93,6 +98,8 @@
     </div>
   {/if}
   {#if album}<Album onclose={() => (album = false)} />{/if}
+  {#if sharing}<ShareDialog world={sharing} onclose={() => (sharing = null)} />{/if}
+  {#if receiving}<ReceiveDialog onclose={() => (receiving = false)} onopen={(id) => { receiving = false; onwalk(id); }} />{/if}
 </main>
 
 <style>
