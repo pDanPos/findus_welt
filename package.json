@@ -11,6 +11,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json"
   },
   "dependencies": {
+    "qrcode-generator": "^2.0.4",
     "three": "^0.187.0"
   },
   "devDependencies": {

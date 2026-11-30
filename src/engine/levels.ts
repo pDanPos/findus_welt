@@ -576,4 +576,4 @@ export const ALL_LEVELS: LevelDef[] = TIERS.flatMap((t) => t.levels);
 /** Wenn alles gelöst ist, kommen Rätsel aus diesen Stufen immer wieder (mindestens Welt-6-Niveau) */
 export const ENDLESS: LevelDef[] = [...SCHREIB, ...PROFI];
 
-export const tierOf = (id: string): Tier => TIERS.find((t) => t.levels.some((l) => l.id === id))!;
+export const tierOf = (id: string): Tier | undefined => TIERS.find((t) => t.levels.some((l) => l.id === id));

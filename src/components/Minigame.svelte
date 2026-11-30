@@ -21,7 +21,7 @@
   const def = level;
   const lvl = parseLevel(def);
   const mode = def.mode ?? 'plan';
-  const tier = tierOf(def.id);
+  const tier = tierOf(def.id) ?? { id: 'eigen', name: 'Selbst gebaut', funki: 'eigenes Rätsel', color: '#e67e22', levels: [] };
   const number = ALL_LEVELS.indexOf(def) + 1;
   const allDone = ALL_LEVELS.every((l) => store.stars[l.id]);
   const hasMagic = def.palette.includes('magic');
@@ -340,7 +340,7 @@
   <div class="panel" style="--tier:{tier.color}">
     <header>
       <span class="badge">{tier.name} <small>({tier.funki})</small></span>
-      <span class="count">{allDone ? `Bonus-Rätsel · schon ${store.total} gelöst` : `Rätsel ${number} von ${ALL_LEVELS.length}`}</span>
+      <span class="count">{number === 0 ? 'Ein Rätsel aus dieser Welt' : allDone ? `Bonus-Rätsel · schon ${store.total} gelöst` : `Rätsel ${number} von ${ALL_LEVELS.length}`}</span>
       <span class="spacer"></span>
       <button class="round" onclick={hint} disabled={showPath || won} aria-label="Tipp"><Icon name="bulb" /></button>
       <button class="round" onclick={() => say(message, true)} aria-label="Nochmal hören"><Icon name="speaker" /></button>

@@ -62,6 +62,13 @@ Funkis Welten, bei dem Findus Knochen ausgräbt. Die Rätsel werden Schritt für
   Der Knochen-Zähler zählt jedes gelöste Rätsel, auch diese Bonus-Rätsel.
   Hilfe wie bei Funki: Glühbirne zeigt eine Spur, nach zwei Fehlversuchen kommt sie von allein.
   Sterne: 3 beim ersten Versuch ohne Tipp. „Später“ schließt das Rätsel, das „?“ kommt woanders wieder.
+- **Eigene Rätsel:** Im Bauplatz öffnet „🧩 Rätsel“ die Rätsel-Werkstatt. Findus, Knochen, Bäume, Steine
+  und Blumen auf ein 6×5-Feld setzen; die App prüft, ob es lösbar ist, man kann es ausprobieren und
+  speichern. Eigene Rätsel tauchen in dieser Welt als „?“ auf.
+- **Welten teilen:** Auf der Startseite hat jede Welt einen Teilen-Knopf mit QR-Code und Link (eigene
+  Rätsel kommen mit). Das andere iPad scannt den Code mit der Kamera. Ist die App dort auf dem
+  Home-Bildschirm, den Link unter „📥 Welt empfangen“ einfügen (Safari und Home-Bildschirm-App haben auf
+  dem iPad getrennte Speicher).
 - Findus liest die Aufgaben mit der Sprachausgabe des Geräts vor (Lautsprecher-Knopf schaltet das ab).
 - Alles wird im Browser gespeichert (localStorage). Läuft als Web-App und offline.
 

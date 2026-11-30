@@ -6,6 +6,7 @@
   import ElementIcon from './ElementIcon.svelte';
   import FindusFace from './FindusFace.svelte';
   import Icon from './Icon.svelte';
+  import PuzzleMaker from './PuzzleMaker.svelte';
 
   let { world, onhome, onwalk }: { world: WorldMap; onhome: () => void; onwalk: (id: string) => void } = $props();
 
@@ -21,6 +22,7 @@
   let history: Snap[] = $state([]);
   const snap = (): Snap => ({ rows: [...world.rows], turns: world.turns ? [...world.turns] : undefined, start: { ...world.start } });
   let hint = $state('');
+  let maker = $state(false);
 
   const W = $derived(world.rows[0].length);
   const H = $derived(world.rows.length);
@@ -144,6 +146,7 @@
     </button>
     <button class="round" onclick={undo} disabled={!history.length} aria-label="Rückgängig"><Icon name="undo" /></button>
     <button class="round" onclick={clearAll} aria-label="Alles wegräumen"><Icon name="trash" /></button>
+    <button class="pill puzzles" onclick={() => (maker = true)}>🧩 Rätsel{#if world.puzzles?.length}&nbsp;({world.puzzles.length}){/if}</button>
     <button class="go" onclick={go}><span class="ic"><Icon name="walk" /></span>Losspazieren</button>
   </header>
 
@@ -201,6 +204,7 @@
     </section>
   </div>
 </main>
+{#if maker}<PuzzleMaker {world} onclose={() => (maker = false)} />{/if}
 
 <style>
   main {
@@ -214,6 +218,13 @@
     display: flex;
     align-items: center;
     gap: 10px;
+  }
+  .puzzles {
+    border: 0;
+    font: inherit;
+    font-weight: 800;
+    padding: 12px 16px;
+    white-space: nowrap;
   }
   .name {
     flex: 1;
