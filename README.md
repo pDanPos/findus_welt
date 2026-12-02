@@ -33,8 +33,17 @@ Funkis Welten, bei dem Findus Knochen ausgräbt. Die Rätsel werden Schritt für
 - **Neue Mini-Games:** Ab dem dritten gelösten Rätsel ist jedes dritte „?“ etwas anderes: **Memory**,
   **Spuren lesen** (wessen Abdrücke sind das?) oder **Zählen** (später mit anderen Tieren dazwischen
   und mit Plus-Aufgaben). Sie werden mit der Zahl der gelösten Rätsel schwerer.
+- **Lesen und Rechnen für die erste Klasse:** Jedes dritte „?“ ist abwechselnd eine Lese- oder Rechenrunde
+  (4 Aufgaben), dazu gibt es „📚 Lesen & Rechnen“ auf der Startseite zum Üben. Je sechs Stufen; wer eine
+  Runde mit mindestens zwei Sternen schafft, sammelt einen Punkt, zwei Punkte heben auf die nächste Stufe.
+  Ganz oben mischen sich die drei schwersten Stufen. Die Aufgaben werden jedes Mal neu gemischt.
+  - *Lesen:* Anfangsbuchstaben, Silben klatschen, fehlende Silbe lesen, Wort zum Bild, Bild zum Wort
+    (Findus liest das Wort nicht vor), kurze Sätze lesen („Stimmt das?“).
+  - *Rechnen:* Mengen im Zehnerfeld, Plus und Minus bis 10 mit Bildern, Rechnen bis 10 mit Zahlen und
+    Ergänzen bis 10, Zahlen bis 20 (Nachbarzahlen, Zwanzigerfeld, ohne Übergang), Plus und Minus bis 20
+    mit Zehnerübergang. Nach zwei Fehlversuchen gibt Findus einen Tipp.
 - **Album** (📒 auf der Startseite und im Rundgang): Halsbänder und Hüte für Findus (Sennenhut,
-  Blumenkranz, Funki-Fühler, Wintermütze, Krone) und 17 Sticker. Freigeschaltet wird durch Rätsel,
+  Blumenkranz, Funki-Fühler, Wintermütze, Krone) und 19 Sticker. Freigeschaltet wird durch Rätsel,
   Aufgaben vom Bauern, Funkis Lichter und Erlebnisse wie Pfützenspringen oder Schafe hüten.
 - **Knochen:** Nach jedem gelösten Rätsel buddelt Findus seinen Knochen an Ort und Stelle ein.
   Die Knochen bleiben in der Welt liegen.
@@ -85,7 +94,8 @@ npm run build    # fertige App in dist/
 ### Aufbau
 
 ```
-src/engine/     Rätsel-Logik aus Funki (Interpreter, Regeln, Python-Zeilen), Level, Reihenfolge
+src/engine/     Rätsel-Logik aus Funki (Interpreter, Regeln, Python-Zeilen), Level, Reihenfolge,
+                Mini-Games (extra.ts) und Lesen/Rechnen (school.ts)
 src/world/      Bausteine und Welt-Karte: bauen, Kollision, Plätze für „?“
 src/three/      3D: Szene, Findus, Modelle der Bausteine
 src/components/ Bildschirme (Start, Bauplatz, Rundgang, Mini-Game) in Svelte 5

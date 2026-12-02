@@ -4,11 +4,13 @@
   import { nextLevel } from '../engine/progression';
   import type { LevelDef } from '../engine/types';
   import { sound } from '../lib/sound';
-  import { announce, flag, solve, solvedIds, store, save } from '../lib/store.svelte';
+  import { announce, flag, schoolWin, solve, solvedIds, store, save } from '../lib/store.svelte';
   import { collarColor } from '../lib/album';
   import { EXTRA_KINDS, levelFor, type ExtraKind } from '../engine/extra';
   import { checkPuzzle } from '../engine/custom';
   import ExtraGame from './ExtraGame.svelte';
+  import SchoolGame from './SchoolGame.svelte';
+  import type { SchoolKind } from '../engine/school';
   import Album from './Album.svelte';
   import { WalkScene } from '../three/scene';
   import { stickFromDrag, type Stick } from '../world/steer';
@@ -27,8 +29,9 @@
   let scene: WalkScene | null = null;
   let level: LevelDef | null = $state.raw(null);
   let extra: ExtraKind | null = $state(null);
+  let school: SchoolKind | null = $state(null);
   let album = $state(false);
-  const busy = $derived(!!level || !!extra || album);
+  const busy = $derived(!!level || !!extra || !!school || album);
   let compass: { angle: number; dist: number } | null = $state(null);
   let error = $state('');
   let toast = $state('');
@@ -62,7 +65,7 @@
     if (store.weather === 'schnee') flag('snow');
     checkAlbum();
   }
-  /** Jedes dritte „?“ (ab dem dritten gelösten Rätsel) ist ein anderes Mini-Game */
+  /** Abwechslung: eigene Rätsel, Lesen und Rechnen, ab dem dritten gelösten Rätsel auch Memory, Spuren und Zählen */
   function openQuestion() {
     sound.question();
     store.questions += 1;
@@ -71,6 +74,8 @@
     const pick = own[Math.floor(store.questions / 4) % Math.max(1, own.length)];
     const ownLevel = own.length && store.questions % 4 === 2 && pick ? checkPuzzle(pick, world.name) : null;
     if (ownLevel?.ok) level = ownLevel.def;
+    // Jedes dritte „?“ ist Lesen oder Rechnen für die erste Klasse (abwechselnd)
+    else if (store.questions % 3 === 1) school = store.questions % 6 === 1 ? 'lesen' : 'rechnen';
     else if (solvedIds().length >= 3 && store.questions % 3 === 0) extra = EXTRA_KINDS[(store.questions / 3) % EXTRA_KINDS.length];
     else level = nextLevel(solvedIds(), store.last);
   }
@@ -316,7 +321,8 @@
   }
 
   function done(stars: number) {
-    const won = (!!level || !!extra) && stars > 0;
+    const won = (!!level || !!extra || !!school) && stars > 0;
+    if (school) schoolWin(school, stars);
     const own = !!level && !tierOf(level.id);
     if (own) {
       if (stars > 0) store.total += 1;
@@ -332,6 +338,7 @@
     }
     level = null;
     extra = null;
+    school = null;
     stickUp();
     scene?.resume();
     // Zur Belohnung vergräbt Findus den Knochen hier; er bleibt in der Welt liegen
@@ -420,6 +427,9 @@
   {/if}
   {#if extra}
     <ExtraGame kind={extra} level={levelFor(store.total)} ondone={done} />
+  {/if}
+  {#if school}
+    <SchoolGame kind={school} wins={store.school[school]} ondone={done} />
   {/if}
   {#if album}
     <Album onclose={() => (album = false)} ondress={dress} />
