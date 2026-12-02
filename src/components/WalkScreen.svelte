@@ -11,7 +11,7 @@
   import { checkPuzzle } from '../engine/custom';
   import ExtraGame from './ExtraGame.svelte';
   import SchoolGame from './SchoolGame.svelte';
-  import type { SchoolKind } from '../engine/school';
+  import { SCHOOL_KINDS, type SchoolKind } from '../engine/school';
   import Album from './Album.svelte';
   import { WalkScene } from '../three/scene';
   import { stickFromDrag, type Stick } from '../world/steer';
@@ -75,8 +75,8 @@
     const pick = own[Math.floor(store.questions / 4) % Math.max(1, own.length)];
     const ownLevel = own.length && store.questions % 4 === 2 && pick ? checkPuzzle(pick, world.name) : null;
     if (ownLevel?.ok) level = ownLevel.def;
-    // Jedes dritte „?“ ist Lesen oder Rechnen für die erste Klasse (abwechselnd)
-    else if (store.questions % 3 === 1) school = store.questions % 6 === 1 ? 'lesen' : 'rechnen';
+    // Jedes dritte „?“ ist Lesen, Rechnen oder Vorlesen für die erste Klasse (der Reihe nach)
+    else if (store.questions % 3 === 1) school = SCHOOL_KINDS[Math.floor(store.questions / 3) % SCHOOL_KINDS.length];
     else if (solvedIds().length >= 3 && store.questions % 3 === 0) extra = EXTRA_KINDS[(store.questions / 3) % EXTRA_KINDS.length];
     else level = nextLevel(solvedIds());
   }
@@ -430,7 +430,7 @@
     <ExtraGame kind={extra} level={levelFor(store.total)} ondone={done} />
   {/if}
   {#if school}
-    <SchoolGame kind={school} wins={store.school[school]} ondone={done} />
+    <SchoolGame kind={school} wins={store.school[school]} letters={store.letters} ondone={done} />
   {/if}
   {#if album}
     <Album onclose={() => (album = false)} ondress={dress} />

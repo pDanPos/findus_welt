@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { starsFor } from '../engine/extra';
-  import { makeSchool, stageFor, STAGES, STAGE_COUNT, type SchoolKind, type SchoolRound } from '../engine/school';
+  import { makeSchool, stageFor, STAGES, type SchoolKind, type SchoolRound } from '../engine/school';
+  import ElementIcon from './ElementIcon.svelte';
   import { sound } from '../lib/sound';
   import { say } from '../lib/speech';
   import FindusFace from './FindusFace.svelte';
@@ -10,14 +11,22 @@
   let {
     kind,
     wins,
+    letters = [],
     doneLabel = 'Weiterlaufen',
     ondone,
-  }: { kind: SchoolKind; wins: number; doneLabel?: string; ondone: (stars: number) => void } = $props();
+  }: { kind: SchoolKind; wins: number; letters?: string[]; doneLabel?: string; ondone: (stars: number) => void } = $props();
 
   // svelte-ignore state_referenced_locally
-  const game = makeSchool(kind, wins, Math.random);
+  const game = makeSchool(kind, wins, Math.random, letters);
+  const TITLES: Record<SchoolKind, { name: string; color: string; done: string }> = {
+    lesen: { name: '📖 Lesen', color: '#d9822b', done: 'Toll gelesen! Findus ist stolz auf dich.' },
+    vorlesen: { name: '🗣️ Vorlesen', color: '#b0508a', done: 'Toll vorgelesen! Findus ist stolz auf dich.' },
+    rechnen: { name: '🔢 Rechnen', color: '#2f8fb0', done: 'Toll gerechnet! Findus ist stolz auf dich.' },
+  };
   // svelte-ignore state_referenced_locally
-  const title = kind === 'lesen' ? { name: '📖 Lesen', color: '#d9822b' } : { name: '🔢 Rechnen', color: '#2f8fb0' };
+  const title = TITLES[kind];
+  // svelte-ignore state_referenced_locally
+  const stageTotal = STAGES[kind].length;
   // svelte-ignore state_referenced_locally
   const stageName = STAGES[kind][game.stage];
 
@@ -37,9 +46,21 @@
     say(t);
   }
 
+  /** Neue Aufgabe: Findus sagt sie; die Sprechblase zeigt beim Rechnen nichts (die Rechnung steht im Bild) */
+  function ask(q: SchoolRound) {
+    message = q.bubble ?? q.say;
+    say(q.say);
+  }
+
   function choose(id: string) {
     if (won || right || wrong.includes(id)) return;
     sound.tap();
+    if (r.confirm && id !== r.answer) {
+      // Vorlesen: „Nochmal“ sperrt nichts, Findus liest vor und das Kind versucht es noch einmal
+      mistakes++;
+      tell(r.hint);
+      return;
+    }
     if (id !== r.answer) {
       mistakes++;
       tries++;
@@ -51,24 +72,24 @@
     right = id;
     sound.dig();
     tell(r.praise);
-    timer = setTimeout(next, 2200);
+    timer = setTimeout(next, r.confirm ? 1300 : 2200);
   }
 
   function next() {
     if (round + 1 >= game.rounds.length) {
       won = true;
       sound.win();
-      tell(kind === 'lesen' ? 'Toll gelesen! Findus ist stolz auf dich.' : 'Toll gerechnet! Findus ist stolz auf dich.');
+      tell(title.done);
       return;
     }
     round++;
     tries = 0;
     wrong = [];
     right = '';
-    tell(game.rounds[round].say);
+    ask(game.rounds[round]);
   }
 
-  onMount(() => tell(game.rounds[0].say));
+  onMount(() => ask(game.rounds[0]));
   onDestroy(() => clearTimeout(timer));
 
   // Zehner- und Zwanzigerfeld: 5 Punkte pro Reihe, Zehner untereinander
@@ -86,7 +107,7 @@
   <div class="panel" style="--tier:{title.color}">
     <header>
       <span class="badge">{title.name}</span>
-      <span class="count">Stufe {game.stage + 1} von {STAGE_COUNT}: {stageName} · Aufgabe {round + 1} von {game.rounds.length}</span>
+      <span class="count">Stufe {game.stage + 1} von {stageTotal}: {stageName} · Aufgabe {round + 1} von {game.rounds.length}</span>
       <span class="spacer"></span>
       <button class="round" onclick={() => say(message)} aria-label="Nochmal hören"><Icon name="speaker" /></button>
       <button class="later" onclick={() => ondone(0)}>Später</button>
@@ -94,7 +115,7 @@
 
     <div class="speech">
       <svg viewBox="-55 -45 110 90" class="face" aria-hidden="true"><FindusFace happy={won || !!right} /></svg>
-      <p>{message}</p>
+      {#if message}<p>{message}</p>{/if}
     </div>
 
     <div class="main">
@@ -126,20 +147,28 @@
               </svg>
             {:else if r.show.kind === 'pics'}
               {@const s = r.show}
+              <div class="term">{s.term} <span class="gap" class:filled={!!right}>{right ? r.answer : '?'}</span></div>
               <div class="pics">
                 <div class="group">
                   {#each Array(s.a) as _, k}
-                    <span class="item" class:gone={s.op === '-' && k >= s.a - s.b}><span class="e">{s.emoji}</span></span>
+                    <span class="item" class:gone={s.op === '-' && k >= s.a - s.b}>
+                      <svg viewBox="-50 -50 100 100" aria-hidden="true"><rect x="-50" y="-50" width="100" height="100" rx="16" fill="#7cc35a" /><ElementIcon id={s.animal} /></svg>
+                    </span>
                   {/each}
                 </div>
                 {#if s.op === '+'}
                   <span class="op">+</span>
                   <div class="group">
-                    {#each Array(s.b) as _}<span class="item">{s.emoji}</span>{/each}
+                    {#each Array(s.b) as _}
+                      <span class="item"><svg viewBox="-50 -50 100 100" aria-hidden="true"><rect x="-50" y="-50" width="100" height="100" rx="16" fill="#7cc35a" /><ElementIcon id={s.animal} /></svg></span>
+                    {/each}
                   </div>
                 {/if}
               </div>
-              <div class="term small">{s.a} {s.op === '-' ? '−' : '+'} {s.b} = {right ? r.answer : '?'}</div>
+            {:else if r.show.kind === 'read'}
+              <div class="read">
+                {#each r.show.parts as p, k}<span class={r.show.parts.length > 1 ? (k % 2 ? 'red' : 'blue') : ''}>{p}</span>{/each}
+              </div>
             {:else if r.show.kind === 'term'}
               <div class="term">{right ? r.show.text.replace('?', r.answer) : r.show.text}</div>
             {:else if r.show.kind === 'row'}
@@ -150,12 +179,14 @@
               </div>
             {/if}
           </div>
-          <div class="choices" class:wide={r.options.some((o) => (o.label?.length ?? 0) > 3)}>
+          {#if r.confirm}<p class="helper">Ein Erwachsener hört zu und tippt. Du kannst auch selbst tippen.</p>{/if}
+          <div class="choices" class:wide={r.options.some((o) => (o.label?.length ?? 0) > 3)} class:confirm={r.confirm}>
             {#each r.options as o (o.id)}
               <button
                 class="choice"
                 class:pic={!!o.emoji && !o.label}
                 class:wrong={wrong.includes(o.id)}
+                class:ok={r.confirm && o.id === r.answer}
                 class:right={right === o.id}
                 disabled={wrong.includes(o.id) || won}
                 onclick={() => choose(o.id)}
@@ -176,7 +207,7 @@
           {#each [1, 2, 3] as s}<span class:got={s <= stars}>★</span>{/each}
         </div>
         <p>{message}</p>
-        {#if stars >= 2 && stageFor(wins + 1) > game.stage}
+        {#if stars >= 2 && stageFor(wins + 1, kind) > game.stage}
           <p class="up">Nächstes Mal kommt Stufe {game.stage + 2}: {STAGES[kind][game.stage + 1]}!</p>
         {/if}
         <button class="go" onclick={() => ondone(stars)}><span class="ic"><Icon name="walk" /></span>{doneLabel}</button>
@@ -357,10 +388,53 @@
   }
   .item {
     position: relative;
-    font-size: clamp(30px, 6vh, 52px);
+    width: clamp(40px, 8vh, 70px);
+    height: clamp(40px, 8vh, 70px);
   }
-  .item.gone .e {
+  .item svg {
+    width: 100%;
+    height: 100%;
+  }
+  .item.gone svg {
     opacity: 0.4;
+  }
+  .term .gap {
+    display: inline-block;
+    min-width: 1.2em;
+    border-bottom: 6px dashed var(--tier);
+    color: var(--tier);
+    text-align: center;
+  }
+  .term .gap.filled {
+    border-bottom-style: solid;
+    color: #2e8b3d;
+  }
+  .read {
+    font-size: clamp(90px, 22vh, 190px);
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    line-height: 1.1;
+  }
+  .read .blue {
+    color: #1f6fc4;
+  }
+  .read .red {
+    color: #d23a3a;
+  }
+  .helper {
+    margin: -6px 0 0;
+    font-size: 15px;
+    opacity: 0.85;
+  }
+  .choices.confirm .choice {
+    min-width: 220px;
+    font-size: 34px;
+  }
+  .choices.confirm .choice small {
+    font-size: 34px;
+  }
+  .choice.ok {
+    background: #e5f6dc;
   }
   .item.gone::after {
     content: '';
@@ -381,9 +455,6 @@
     font-size: clamp(56px, 12vh, 110px);
     font-weight: 800;
     letter-spacing: 0.03em;
-  }
-  .term.small {
-    font-size: clamp(30px, 6vh, 52px);
   }
   .choices {
     display: flex;

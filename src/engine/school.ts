@@ -1,22 +1,48 @@
 import { shuffle } from './extra';
 
 /**
- * Lesen und Rechnen für die erste Klasse.
- * Jede Art hat sechs Stufen. Wer eine Runde mit mindestens zwei Sternen schafft, sammelt einen Punkt;
- * zwei Punkte heben auf die nächste Stufe. Ganz oben mischen sich die schweren Stufen.
+ * Lesen, Vorlesen und Rechnen für die erste Klasse.
+ * Wer eine Runde mit mindestens zwei Sternen schafft, sammelt einen Punkt; zwei Punkte heben auf die
+ * nächste Stufe. Ganz oben mischen sich die schweren Stufen.
+ * Lesen und Vorlesen richten sich nach den Buchstaben, die das Kind schon kennt (Elternbereich).
  */
-export type SchoolKind = 'lesen' | 'rechnen';
-export const SCHOOL_KINDS: SchoolKind[] = ['lesen', 'rechnen'];
+export type SchoolKind = 'lesen' | 'vorlesen' | 'rechnen';
+export const SCHOOL_KINDS: SchoolKind[] = ['lesen', 'rechnen', 'vorlesen'];
 
 export const STAGES: Record<SchoolKind, string[]> = {
   lesen: ['Anfangsbuchstaben', 'Silben klatschen', 'Silben lesen', 'Wort zum Bild', 'Bild zum Wort', 'Sätze lesen'],
+  vorlesen: ['Silben mit 2 Buchstaben', 'Kurze Wörter', 'Wörter mit Silben'],
   rechnen: ['Mengen bis 10', 'Plus bis 10', 'Minus bis 10', 'Rechnen bis 10', 'Zahlen bis 20', 'Rechnen bis 20'],
 };
+/** Stufen beim Lesen und Rechnen */
 export const STAGE_COUNT = 6;
+export const stageCount = (kind: SchoolKind) => STAGES[kind].length;
 /** Wie viele gute Runden es für eine Stufe braucht */
 export const WINS_PER_STAGE = 2;
 
-export const stageFor = (wins: number) => Math.min(Math.floor(Math.max(0, wins) / WINS_PER_STAGE), STAGE_COUNT - 1);
+export const stageFor = (wins: number, kind: SchoolKind = 'lesen') =>
+  Math.min(Math.floor(Math.max(0, wins) / WINS_PER_STAGE), stageCount(kind) - 1);
+
+// ---------------------------------------------------------------- Buchstaben
+
+/** Das ABC für den Elternbereich (Groß- und Kleinbuchstabe zählen zusammen) */
+export const ABC = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'Ä', 'Ö', 'Ü', 'ß'];
+export const VOWELS = ['A', 'E', 'I', 'O', 'U', 'Ä', 'Ö', 'Ü'];
+
+const key = (ch: string) => (ch === 'ß' ? 'ß' : ch.toUpperCase());
+/** Buchstaben eines Textes, die das Kind noch nicht kennt */
+export function unknownLetters(text: string, letters: ReadonlySet<string>): string[] {
+  return [...new Set([...text].filter((c) => /\p{L}/u.test(c)).map(key))].filter((c) => !letters.has(c));
+}
+export const readable = (text: string, letters: ReadonlySet<string>) => unknownLetters(text, letters).length === 0;
+
+/** Am liebsten nur Lesbares; reicht das nicht, die mit den wenigsten unbekannten Buchstaben */
+function bestFit<T>(list: T[], text: (x: T) => string, letters: ReadonlySet<string>, min: number): T[] {
+  const scored = list.map((x) => ({ x, miss: unknownLetters(text(x), letters).length }));
+  const good = scored.filter((o) => o.miss === 0).map((o) => o.x);
+  if (good.length >= min) return good;
+  return [...scored].sort((a, b) => a.miss - b.miss).slice(0, Math.max(min, good.length)).map((o) => o.x);
+}
 
 /** Was im Spielfeld zu sehen ist */
 export type Show =
@@ -24,7 +50,9 @@ export type Show =
   | { kind: 'word'; text: string }
   | { kind: 'sentence'; text: string }
   | { kind: 'dots'; n: number; of: 10 | 20 }
-  | { kind: 'pics'; emoji: string; a: number; b: number; op: '+' | '-' }
+  | { kind: 'pics'; animal: 'C' | 'O' | 'J' | 'X'; a: number; b: number; op: '+' | '-'; term: string }
+  /** Vorlesen: Silben abwechselnd blau und rot wie in der Fibel */
+  | { kind: 'read'; parts: string[] }
   | { kind: 'term'; text: string }
   | { kind: 'row'; nums: (number | null)[] };
 
@@ -46,6 +74,10 @@ export interface SchoolRound {
   praise: string;
   /** Hilfe nach zwei Fehlversuchen */
   hint: string;
+  /** Was in Findus' Sprechblase steht, wenn es nicht `say` sein soll (leer = keine Blase) */
+  bubble?: string;
+  /** Vorlesen: Ein Erwachsener (oder das Kind) tippt „Richtig“ oder „Nochmal“, nichts wird gesperrt */
+  confirm?: boolean;
 }
 
 const between = (a: number, b: number, rnd: () => number) => a + (Math.floor(rnd() * (b - a + 1)) % (b - a + 1));
@@ -128,20 +160,19 @@ export function onset(w: { s: string }): string | null {
 }
 
 /** Ablenker: lieber Wörter mit gleichem Anfang, damit wirklich gelesen werden muss */
-function lookalikes(w: { s: string; e: string }, n: number, rnd: () => number) {
+function lookalikes(w: { s: string; e: string }, n: number, rnd: () => number, pool = WORDS) {
   const word = wordOf(w);
-  const others = WORDS.filter((o) => o !== w);
-  const close = shuffle(
-    others.filter((o) => wordOf(o)[0] === word[0]),
-    rnd,
-  );
-  const similar = shuffle(
-    others.filter((o) => wordOf(o)[0] !== word[0] && Math.abs(wordOf(o).length - word.length) <= 1),
-    rnd,
-  );
-  const rest = shuffle(others, rnd);
+  const rank = (list: typeof WORDS) => {
+    const others = list.filter((o) => o !== w);
+    return [
+      ...shuffle(others.filter((o) => wordOf(o)[0] === word[0]), rnd),
+      ...shuffle(others.filter((o) => wordOf(o)[0] !== word[0] && Math.abs(wordOf(o).length - word.length) <= 1), rnd),
+      ...shuffle(others, rnd),
+    ];
+  };
+  // Erst aus dem, was das Kind lesen kann, dann der Rest
   const out: typeof WORDS = [];
-  for (const o of [...close, ...similar, ...rest]) if (!out.includes(o) && out.length < n) out.push(o);
+  for (const o of [...rank(pool), ...rank(WORDS)]) if (!out.includes(o) && out.length < n) out.push(o);
   return out;
 }
 
@@ -178,7 +209,8 @@ const SENTENCES: [string, boolean][] = [
 
 const letterLabel = (l: string) => `${l}${l.toLowerCase()}`;
 
-function lesenRound(stage: number, rnd: () => number, used: Set<string>): SchoolRound {
+function lesenRound(stage: number, rnd: () => number, used: Set<string>, letters: ReadonlySet<string>): SchoolRound {
+  const fit = bestFit(WORDS, wordOf, letters, 6);
   const fresh = <T extends { s: string }>(list: T[]) => {
     const free = list.filter((w) => !used.has(w.s));
     const w = pick(free.length ? free : list, rnd);
@@ -188,10 +220,14 @@ function lesenRound(stage: number, rnd: () => number, used: Set<string>): School
   switch (stage) {
     case 0: {
       // Anfangsbuchstaben: Bild sehen, Wort hören, Buchstaben antippen
-      const w = fresh(WORDS.filter((x) => onset(x)));
+      // Nur Anfangsbuchstaben, die das Kind kennt (wenn es genug gibt)
+      const withOnset = WORDS.filter((x) => onset(x));
+      const knownOnset = withOnset.filter((x) => letters.has(onset(x)!));
+      const w = fresh(knownOnset.length >= 3 ? knownOnset : withOnset);
       const first = onset(w)!;
-      const letters = [...new Set(WORDS.map(onset).filter((l): l is string => !!l && l !== first))];
-      const others = shuffle(letters, rnd).slice(0, 2);
+      const all = [...new Set(WORDS.map(onset).filter((l): l is string => !!l && l !== first))];
+      const learned = shuffle(all.filter((l) => letters.has(l)), rnd);
+      const others = [...learned, ...shuffle(all.filter((l) => !letters.has(l)), rnd)].slice(0, 2);
       return {
         say: `${wordOf(w)}. Mit welchem Buchstaben fängt ${wordOf(w)} an?`,
         show: { kind: 'picture', emoji: w.e },
@@ -216,7 +252,8 @@ function lesenRound(stage: number, rnd: () => number, used: Set<string>): School
     }
     case 2: {
       // Silben lesen: welche Silbe fehlt?
-      const w = fresh(WORDS.filter((x) => sylls(x).length >= 2));
+      const many = fit.filter((x) => sylls(x).length >= 2);
+      const w = fresh(many.length >= 3 ? many : bestFit(WORDS.filter((x) => sylls(x).length >= 2), wordOf, letters, 6));
       const parts = sylls(w);
       const gap = between(0, parts.length - 1, rnd);
       const right = parts[gap];
@@ -233,8 +270,8 @@ function lesenRound(stage: number, rnd: () => number, used: Set<string>): School
     }
     case 3: {
       // Wort zum Bild: drei ähnliche Wörter, eins passt
-      const w = fresh(WORDS);
-      const others = lookalikes(w, 2, rnd);
+      const w = fresh(fit);
+      const others = lookalikes(w, 2, rnd, fit);
       return {
         say: 'Welches Wort passt zum Bild? Lies genau!',
         show: { kind: 'picture', emoji: w.e },
@@ -246,8 +283,8 @@ function lesenRound(stage: number, rnd: () => number, used: Set<string>): School
     }
     case 4: {
       // Bild zum Wort: lesen, ohne dass Findus vorliest
-      const w = fresh(WORDS);
-      const others = lookalikes(w, 2, rnd);
+      const w = fresh(fit);
+      const others = lookalikes(w, 2, rnd, fit);
       return {
         say: 'Lies das Wort. Welches Bild passt dazu?',
         show: { kind: 'word', text: wordOf(w) },
@@ -259,8 +296,9 @@ function lesenRound(stage: number, rnd: () => number, used: Set<string>): School
     }
     default: {
       // Sätze lesen: stimmt das?
-      const free = SENTENCES.filter(([t]) => !used.has(t));
-      const [text, yes] = pick(free.length ? free : SENTENCES, rnd);
+      const fitting = bestFit(SENTENCES, ([t]) => t, letters, 4);
+      const free = fitting.filter(([t]) => !used.has(t));
+      const [text, yes] = pick(free.length ? free : fitting, rnd);
       used.add(text);
       return {
         say: 'Lies den Satz. Stimmt das?',
@@ -277,9 +315,78 @@ function lesenRound(stage: number, rnd: () => number, used: Set<string>): School
   }
 }
 
+// ---------------------------------------------------------------- Vorlesen
+
+/** Kurze, sinnvolle Wörter mit 2 bis 3 Buchstaben (eine Silbe, auch Namen aus der Fibel) */
+export const SHORT = [
+  'am', 'an', 'im', 'in', 'um', 'so', 'da', 'du', 'wo', 'Ei', 'Eis', 'Mal', 'Tal', 'Mut', 'Hut', 'rot', 'Not',
+  'Tor', 'Ton', 'Tom', 'Tim', 'Mia', 'Lea', 'Leo', 'Uli', 'Ole', 'Rad', 'Rat', 'Mus', 'Wal', 'Ast', 'Ohr',
+  'Uhr', 'Emu', 'Ali', 'Max', 'Bus', 'Zoo', 'Hof', 'Kuh', 'Reh', 'mit', 'Bad', 'Hai', 'Mai', 'Mehl',
+].filter((w) => w.length <= 3);
+
+/** Wörter mit Silben (Silbenbögen wie in der Fibel) */
+export const SYLLABLE_WORDS = [
+  'Ma-ma', 'Pa-pa', 'O-ma', 'O-pa', 'La-ma', 'Ma-mi', 'Pa-pi', 'Li-na', 'Ti-mo', 'Mi-la', 'Lo-la', 'Ne-le',
+  'Le-na', 'Ni-na', 'Mo-na', 'Su-si', 'Ot-to', 'An-na', 'Ro-se', 'Ho-se', 'Na-se', 'Ha-se', 'Do-se', 'E-sel',
+  'I-gel', 'So-fa', 'Li-mo', 'Lu-pe', 'Na-me', 'Ra-be', 'O-fen', 'Mo-tor', 'Ta-fel', 'Na-del', 'Nu-del',
+  'Mo-de', 'Ro-sa', 'Sa-la-mi', 'To-ma-te', 'Ba-na-ne', 'Me-lo-ne', 'Ra-ke-te', 'Li-mo-na-de', 'Mu-sik',
+  'Ka-mel', 'Ti-ger', 'Lö-we', 'Ha-sen', 'Ro-sen', 'Wol-ke', 'Mau-er', 'Rei-se', 'Sei-fe', 'Ei-mer',
+];
+
+/** Mitlaute, die sich gut zu offenen Silben verbinden lassen */
+const consonant = (c: string) => !VOWELS.includes(c) && !['ß', 'Q', 'X', 'C', 'Y'].includes(c);
+
+/** Offene Silben aus bekannten Buchstaben: M und a ergeben „Ma“ und „ma“, dazu „am“, „Im“ */
+export function openSyllables(letters: ReadonlySet<string>): string[] {
+  const cons = [...letters].filter(consonant);
+  const vow = [...letters].filter((v) => VOWELS.includes(v));
+  const out: string[] = [];
+  for (const c of cons)
+    for (const v of vow) {
+      const tail = v.toLowerCase();
+      out.push(c + tail, c.toLowerCase() + tail);
+    }
+  for (const v of vow) for (const c of cons) if ('MNLST'.includes(c)) out.push(v + c.toLowerCase(), v.toLowerCase() + c.toLowerCase());
+  return [...new Set(out)];
+}
+
+/** Was es zum Vorlesen gibt (in Silben), nach Stufe. Reicht es nicht, kommen die Stufen darunter dazu. */
+export function readItems(stage: number, letters: ReadonlySet<string>): string[][] {
+  const syl = openSyllables(letters).map((t) => [t]);
+  const short = SHORT.filter((w) => readable(w, letters)).map((t) => [t]);
+  const long = SYLLABLE_WORDS.filter((w) => readable(w, letters)).map((w) => w.split('-'));
+  const pools = [syl, short, [...long, ...short.filter((p) => p[0].length === 3)]];
+  const pool = pools[stage];
+  if (pool.length >= 5) return pool;
+  return [...pool, ...pools.slice(0, stage).reverse().flat()];
+}
+
+export const lettersOf = (list: readonly string[] | null | undefined) => new Set(list && list.length ? list : ABC);
+
+function vorlesenRound(stage: number, rnd: () => number, used: Set<string>, letters: ReadonlySet<string>): SchoolRound {
+  let pool = readItems(stage, letters);
+  // Noch kein Selbstlaut angehakt: dann mit dem ganzen ABC üben
+  if (pool.length === 0) pool = readItems(stage, new Set(ABC));
+  const free = pool.filter((p) => !used.has(p.join('')));
+  const parts = pick(free.length ? free : pool, rnd);
+  used.add(parts.join(''));
+  return {
+    say: parts.length > 1 ? 'Lies das Wort laut vor!' : 'Lies laut vor!',
+    show: { kind: 'read', parts },
+    options: [
+      { id: 'ok', label: 'Richtig', emoji: '✅' },
+      { id: 'nochmal', label: 'Nochmal', emoji: '🔁' },
+    ],
+    answer: 'ok',
+    praise: 'Super gelesen!',
+    hint: `Hör zu: ${parts.join(' - ')}. Lies es nochmal!`,
+    confirm: true,
+  };
+}
+
 // ---------------------------------------------------------------- Rechnen
 
-const FRUIT = ['🍎', '🍓', '🥕', '🦴', '🌸', '🐣', '⭐', '🍄'];
+const ANIMALS = ['C', 'O', 'J', 'X'] as const;
 
 /** Antwort plus zwei oder drei Ablenker in der Nähe, alle verschieden und zwischen 0 und 20 */
 export function numberOptions(answer: number, count: number, rnd: () => number, max = 20, min = 0): Option[] {
@@ -326,7 +433,7 @@ function plusMinus(max: number, crossTen: boolean, rnd: () => number) {
 const opWord = (op: '+' | '-') => (op === '+' ? 'plus' : 'minus');
 
 function rechnenRound(stage: number, rnd: () => number, used: Set<string>): SchoolRound {
-  const opts = stage >= 3 ? 4 : 3;
+  const opts = 3;
   // Nicht zweimal dieselbe Aufgabe in einem Spiel
   for (let tries = 0; ; tries++) {
     const r = rechnenTry(stage, rnd, opts);
@@ -356,14 +463,15 @@ function rechnenTry(stage: number, rnd: () => number, opts: number): SchoolRound
       const op = stage === 1 ? '+' : '-';
       let t = plusMinus(10, false, rnd);
       while (t.op !== op) t = plusMinus(10, false, rnd);
-      const e = pick(FRUIT, rnd);
+      const term = `${t.a} ${op === '-' ? '−' : '+'} ${t.b} =`;
       return {
-        say: op === '+' ? `${t.a} und ${t.b} dazu. Wie viele sind es zusammen?` : `${t.a} ${t.a === 1 ? 'ist' : 'sind'} da, ${t.b} ${t.b === 1 ? 'geht' : 'gehen'} weg. Wie viele bleiben übrig?`,
-        show: { kind: 'pics', emoji: e, a: t.a, b: t.b, op },
+        say: `${t.a} ${opWord(op)} ${t.b}`,
+        bubble: '',
+        show: { kind: 'pics', animal: pick(ANIMALS, rnd), a: t.a, b: t.b, op, term },
         options: numberOptions(t.r, opts, rnd, 10),
         answer: String(t.r),
         praise: `Richtig! ${t.a} ${opWord(op)} ${t.b} ist ${t.r}.`,
-        hint: op === '+' ? 'Zähl alle Bilder zusammen.' : 'Zähl nur die Bilder, die nicht durchgestrichen sind.',
+        hint: op === '+' ? 'Zähl alle Tiere zusammen.' : 'Zähl nur die Tiere, die nicht durchgestrichen sind.',
       };
     }
     case 3: {
@@ -372,6 +480,7 @@ function rechnenTry(stage: number, rnd: () => number, opts: number): SchoolRound
         const a = between(1, 9, rnd);
         return {
           say: `${a} plus wie viel ist 10?`,
+          bubble: '',
           show: { kind: 'term', text: `${a} + ? = 10` },
           options: numberOptions(10 - a, opts, rnd, 10),
           answer: String(10 - a),
@@ -381,7 +490,8 @@ function rechnenTry(stage: number, rnd: () => number, opts: number): SchoolRound
       }
       const t = plusMinus(10, false, rnd);
       return {
-        say: `Wie viel ist ${t.a} ${opWord(t.op)} ${t.b}?`,
+        say: `${t.a} ${opWord(t.op)} ${t.b}`,
+        bubble: '',
         show: { kind: 'term', text: `${t.a} ${t.op === '-' ? '−' : '+'} ${t.b} = ?` },
         options: numberOptions(t.r, opts, rnd, 10),
         answer: String(t.r),
@@ -418,7 +528,8 @@ function rechnenTry(stage: number, rnd: () => number, opts: number): SchoolRound
       }
       const t = plusMinus(20, false, rnd);
       return {
-        say: `Wie viel ist ${t.a} ${opWord(t.op)} ${t.b}?`,
+        say: `${t.a} ${opWord(t.op)} ${t.b}`,
+        bubble: '',
         show: { kind: 'term', text: `${t.a} ${t.op === '-' ? '−' : '+'} ${t.b} = ?` },
         options: numberOptions(t.r, opts, rnd),
         answer: String(t.r),
@@ -430,7 +541,8 @@ function rechnenTry(stage: number, rnd: () => number, opts: number): SchoolRound
       const t = plusMinus(20, true, rnd);
       const toTen = t.op === '+' ? 10 - t.a : t.a - 10;
       return {
-        say: `Wie viel ist ${t.a} ${opWord(t.op)} ${t.b}?`,
+        say: `${t.a} ${opWord(t.op)} ${t.b}`,
+        bubble: '',
         show: { kind: 'term', text: `${t.a} ${t.op === '-' ? '−' : '+'} ${t.b} = ?` },
         options: numberOptions(t.r, opts, rnd),
         answer: String(t.r),
@@ -441,14 +553,27 @@ function rechnenTry(stage: number, rnd: () => number, opts: number): SchoolRound
   }
 }
 
-/** Ein Spiel: `rounds` Aufgaben auf der Stufe. Ganz oben mischen sich die oberen drei Stufen. */
-export function makeSchool(kind: SchoolKind, wins: number, rnd: () => number, rounds = 4): { stage: number; rounds: SchoolRound[] } {
-  const stage = stageFor(wins);
-  const top = wins >= STAGE_COUNT * WINS_PER_STAGE;
+/**
+ * Ein Spiel: Aufgaben auf der Stufe (Vorlesen: 5, sonst 4). Ganz oben mischen sich die oberen Stufen.
+ * `letters`: Buchstaben, die das Kind kennt (leer oder fehlend = alle).
+ */
+export function makeSchool(
+  kind: SchoolKind,
+  wins: number,
+  rnd: () => number,
+  letters?: readonly string[] | null,
+  rounds = kind === 'vorlesen' ? 5 : 4,
+): { stage: number; rounds: SchoolRound[] } {
+  const count = stageCount(kind);
+  const stage = stageFor(wins, kind);
+  const top = wins >= count * WINS_PER_STAGE;
+  const known = lettersOf(letters);
   const used = new Set<string>();
   const list = Array.from({ length: rounds }, () => {
-    const s = top ? between(STAGE_COUNT - 3, STAGE_COUNT - 1, rnd) : stage;
-    return kind === 'lesen' ? lesenRound(s, rnd, used) : rechnenRound(s, rnd, used);
+    const s = top ? between(Math.max(0, count - 3), count - 1, rnd) : stage;
+    if (kind === 'lesen') return lesenRound(s, rnd, used, known);
+    if (kind === 'vorlesen') return vorlesenRound(s, rnd, used, known);
+    return rechnenRound(s, rnd, used);
   });
   return { stage, rounds: list };
 }
