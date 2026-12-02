@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseLevel, run, slotsUsed } from './interpreter';
-import { ALL_LEVELS, ENDLESS, FLUSS, HOEHLE, PROFI, SCHREIB, TIERS, WALD, WIESE } from './levels';
+import { ALL_LEVELS, FLUSS, HOEHLE, PROFI, SCHREIB, TIERS, WALD, WIESE } from './levels';
 import { nextLevel, progress } from './progression';
 import { parsePy, pyText } from './python';
 import { runRules } from './rules';
@@ -71,12 +71,11 @@ describe('Schwierigkeit', () => {
     expect(avg(PROFI)).toBeGreaterThan(avg(SCHREIB));
   });
 
-  it('nach allem Gelösten kommen nur noch Welt-6- und Profi-Rätsel', () => {
+  it('nach allem Gelösten kommen neue, gebaute Rätsel', () => {
     const all = ALL_LEVELS.map((l) => l.id);
-    for (let k = 0; k < 20; k++) {
-      const l = nextLevel(all, undefined, () => k / 20);
-      expect(ENDLESS).toContain(l);
-    }
+    expect(nextLevel(all).id).toBe('gen-1');
+    expect(nextLevel([...all, 'gen-1']).id).toBe('gen-2');
+    expect(nextLevel([...all, 'gen-1', 'gen-2']).id).toBe('gen-3');
     expect(progress(all)).toBe(1);
   });
 
@@ -86,12 +85,12 @@ describe('Schwierigkeit', () => {
     expect(nextLevel(WIESE.map((l) => l.id)).id).toBe('wald-1');
   });
 
-  it('dasselbe Endlos-Rätsel kommt nicht zweimal hintereinander', () => {
+  it('ein nicht geschafftes neues Rätsel kommt wieder', () => {
     const all = ALL_LEVELS.map((l) => l.id);
-    const first = nextLevel(all, undefined, () => 0);
-    expect(nextLevel(all, first.id, () => 0).id).not.toBe(first.id);
+    expect(nextLevel(all).id).toBe(nextLevel(all).id);
   });
 });
+
 
 describe('Fehler-such-Rätsel', () => {
   it('wiese-5 startet mit einem Fehler', () => {

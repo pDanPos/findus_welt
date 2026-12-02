@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { flatten, parseLevel, run, slotsUsed, type RunResult } from '../engine/interpreter';
-  import { ALL_LEVELS, tierOf } from '../engine/levels';
+  import { ALL_LEVELS } from '../engine/levels';
+  import { tierFor } from '../engine/progression';
+  import { genIndex } from '../engine/generator';
   import { PY_ERROR_SAY, PY_NAME, parsePy, pyLineParts } from '../engine/python';
   import { rulesPath, runRules } from '../engine/rules';
   import { pathOf, solve as solvePlain } from '../engine/solver';
@@ -21,9 +23,8 @@
   const def = level;
   const lvl = parseLevel(def);
   const mode = def.mode ?? 'plan';
-  const tier = tierOf(def.id) ?? { id: 'eigen', name: 'Selbst gebaut', funki: 'eigenes Rätsel', color: '#e67e22', levels: [] };
-  const number = ALL_LEVELS.indexOf(def) + 1;
-  const allDone = ALL_LEVELS.every((l) => store.stars[l.id]);
+  const tier = tierFor(def.id) ?? { id: 'eigen', name: 'Selbst gebaut', funki: 'eigenes Rätsel', color: '#e67e22', levels: [] };
+  const number = genIndex(def.id) ? ALL_LEVELS.length + genIndex(def.id) : ALL_LEVELS.indexOf(def) + 1;
   const hasMagic = def.palette.includes('magic');
   const fixedWhen = (def.rules ?? []).map((r) => r.when !== null);
 
@@ -340,7 +341,7 @@
   <div class="panel" style="--tier:{tier.color}">
     <header>
       <span class="badge">{tier.name} <small>({tier.funki})</small></span>
-      <span class="count">{number === 0 ? 'Ein Rätsel aus dieser Welt' : allDone ? `Bonus-Rätsel · schon ${store.total} gelöst` : `Rätsel ${number} von ${ALL_LEVELS.length}`}</span>
+      <span class="count">{number === 0 ? 'Ein Rätsel aus dieser Welt' : number > ALL_LEVELS.length ? `Neues Rätsel ${number} · schon ${store.total} gelöst` : `Rätsel ${number} von ${ALL_LEVELS.length}`}</span>
       <span class="spacer"></span>
       <button class="round" onclick={hint} disabled={showPath || won} aria-label="Tipp"><Icon name="bulb" /></button>
       <button class="round" onclick={() => say(message, true)} aria-label="Nochmal hören"><Icon name="speaker" /></button>
