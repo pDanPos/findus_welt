@@ -28,8 +28,10 @@ interface Saved {
   seen: string[];
   /** Wie viele „?“ schon geöffnet wurden (für die Abwechslung der Mini-Games) */
   questions: number;
-  /** Lesen und Rechnen: gute Runden (mind. 2 Sterne), daraus ergibt sich die Stufe */
-  school: { lesen: number; rechnen: number };
+  /** Lesen, Vorlesen und Rechnen: gute Runden (mind. 2 Sterne), daraus ergibt sich die Stufe */
+  school: Record<SchoolKind, number>;
+  /** Elternbereich: Buchstaben, die das Kind in der Schule schon gelernt hat (leer = alle) */
+  letters: string[];
 }
 
 const KEY = 'findus-welt.v1';
@@ -61,10 +63,12 @@ function load(): Saved {
       school: {
         lesen: Number.isFinite(data?.school?.lesen) ? data.school.lesen : 0,
         rechnen: Number.isFinite(data?.school?.rechnen) ? data.school.rechnen : 0,
+        vorlesen: Number.isFinite(data?.school?.vorlesen) ? data.school.vorlesen : 0,
       },
+      letters: Array.isArray(data?.letters) ? data.letters.filter((l: unknown) => typeof l === 'string') : [],
     };
   } catch {
-    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0, time: 'tag', weather: 'sonne', helped: 0, sparks: 0, flags: [], outfit: { collar: 'collar-rot', hat: 'hat-ohne' }, seen: [], questions: 0, school: { lesen: 0, rechnen: 0 } };
+    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0, time: 'tag', weather: 'sonne', helped: 0, sparks: 0, flags: [], outfit: { collar: 'collar-rot', hat: 'hat-ohne' }, seen: [], questions: 0, school: { lesen: 0, rechnen: 0, vorlesen: 0 }, letters: [] };
   }
 }
 
@@ -126,7 +130,7 @@ export function announce(): AlbumItem[] {
   return items;
 }
 
-/** Lesen oder Rechnen geschafft: zählt als gelöstes Rätsel, ab 2 Sternen geht es Richtung nächste Stufe */
+/** Lesen, Vorlesen oder Rechnen geschafft: zählt als gelöstes Rätsel, ab 2 Sternen geht es Richtung nächste Stufe */
 export function schoolWin(kind: SchoolKind, stars: number) {
   if (stars <= 0) return;
   store.total += 1;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeSchool, onset, stageFor, STAGE_COUNT, sylls, WINS_PER_STAGE, wordOf, WORDS, type SchoolKind } from './school';
+import { makeSchool, onset, openSyllables, readable, readItems, stageFor, STAGE_COUNT, sylls, WINS_PER_STAGE, wordOf, WORDS, type SchoolKind } from './school';
 
 function rng(seed = 1) {
   let s = seed;
@@ -7,19 +7,20 @@ function rng(seed = 1) {
 }
 
 const eachGame = (fn: (kind: SchoolKind, stage: number, seed: number) => void) => {
-  for (const kind of ['lesen', 'rechnen'] as const)
+  for (const kind of ['lesen', 'rechnen', 'vorlesen'] as const)
     for (let stage = 0; stage <= STAGE_COUNT; stage++) for (let seed = 1; seed < 40; seed++) fn(kind, stage, seed);
 };
 
 describe('Lesen und Rechnen', () => {
   it('Stufen steigen alle zwei guten Runden, höchstens Stufe 6', () => {
-    expect([0, 1, 2, 3, 4, 10, 11, 99].map(stageFor)).toEqual([0, 0, 1, 1, 2, 5, 5, 5]);
+    expect([0, 1, 2, 3, 4, 10, 11, 99].map((w) => stageFor(w))).toEqual([0, 0, 1, 1, 2, 5, 5, 5]);
+    expect([0, 3, 4, 99].map((w) => stageFor(w, 'vorlesen'))).toEqual([0, 1, 2, 2]);
   });
 
   it('jede Runde: Antwort ist dabei, Knöpfe verschieden', () => {
     eachGame((kind, stage, seed) => {
       const game = makeSchool(kind, stage * WINS_PER_STAGE, rng(seed));
-      expect(game.rounds.length).toBe(4);
+      expect(game.rounds.length).toBe(kind === 'vorlesen' ? 5 : 4);
       for (const r of game.rounds) {
         const ids = r.options.map((o) => o.id);
         expect(ids).toContain(r.answer);
@@ -105,5 +106,65 @@ describe('Lesen und Rechnen', () => {
       const keys = rounds.map((r) => JSON.stringify(r.show) + r.answer + r.say);
       expect(new Set(keys).size).toBe(keys.length);
     });
+  });
+
+  it('Rechnen: nur die Rechnung, keine Textaufgabe, immer drei Antworten', () => {
+    eachGame((kind, stage, seed) => {
+      if (kind !== 'rechnen') return;
+      for (const r of makeSchool(kind, stage * WINS_PER_STAGE, rng(seed)).rounds) {
+        expect(r.options.length).toBe(3);
+        if (r.show.kind === 'pics') {
+          expect(r.show.term).toMatch(/^\d+ [+−] \d+ =$/);
+          expect(r.bubble).toBe('');
+        }
+        if (r.show.kind === 'term') expect(r.bubble).toBe('');
+      }
+    });
+  });
+
+  it('Vorlesen: Silben aus den gelernten Buchstaben', () => {
+    const set = (l: string) => new Set([...l]);
+    expect(openSyllables(set('LE'))).toEqual(expect.arrayContaining(['Le', 'le']));
+    expect(openSyllables(set('MA'))).toEqual(expect.arrayContaining(['Ma', 'ma', 'Am', 'am']));
+    expect(readItems(2, set('MA')).map((p) => p.join(''))).toContain('Mama');
+    expect(readItems(2, set('MA')).find((p) => p.join('') === 'Mama')).toEqual(['Ma', 'ma']);
+    for (const letters of ['MA', 'LE', 'MAOLI', 'MAOLINSTERU']) {
+      for (let stage = 0; stage < 3; stage++) {
+        for (let seed = 1; seed < 20; seed++) {
+          const game = makeSchool('vorlesen', stage * WINS_PER_STAGE, rng(seed), [...letters]);
+          expect(game.rounds.length).toBe(5);
+          for (const r of game.rounds) {
+            if (r.show.kind !== 'read') throw new Error('kein Vorlesen');
+            expect(readable(r.show.parts.join(''), set(letters))).toBe(true);
+            expect(r.confirm).toBe(true);
+            expect(r.answer).toBe('ok');
+            expect(r.show.parts.join('').length).toBeGreaterThanOrEqual(2);
+            if (stage === 0) expect(r.show.parts.join('').length).toBe(2);
+          }
+        }
+      }
+    }
+  });
+
+  it('Vorlesen ohne Selbstlaut: übt mit dem ganzen ABC statt zu hängen', () => {
+    const game = makeSchool('vorlesen', 0, rng(3), ['M', 'L']);
+    expect(game.rounds.length).toBe(5);
+  });
+
+  it('Lesen richtet sich nach den gelernten Buchstaben', () => {
+    const letters = [...'MAOLINSTERUHFB'];
+    const known = new Set(letters);
+    for (let seed = 1; seed < 30; seed++) {
+      for (const stage of [0, 2, 3, 4]) {
+        for (const r of makeSchool('lesen', stage * WINS_PER_STAGE, rng(seed), letters).rounds) {
+          if (stage === 0) {
+            expect(known.has(r.answer)).toBe(true);
+            for (const o of r.options) expect(known.has(o.id)).toBe(true);
+          }
+          if (stage === 3) expect(readable(r.answer.replace(/-/g, ''), known)).toBe(true);
+          if (stage === 4 && r.show.kind === 'word') expect(readable(r.show.text, known)).toBe(true);
+        }
+      }
+    }
   });
 });

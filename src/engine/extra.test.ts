@@ -37,6 +37,7 @@ describe('Neue Mini-Games', () => {
         expect(new Set(r.options).size).toBe(3);
         expect(r.options.every((n) => n > 0)).toBe(true);
         expect(r.plus).toBe(level === 3);
+        if (r.plus) expect(r.question).toMatch(/^\d+ \+ \d+ =$/);
       }
     }
   });

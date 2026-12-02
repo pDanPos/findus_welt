@@ -1,8 +1,9 @@
 <script lang="ts">
   import { ALL_LEVELS } from '../engine/levels';
   import { deleteWorld, putWorld, schoolWin, store } from '../lib/store.svelte';
-  import { STAGES, stageFor, STAGE_COUNT, type SchoolKind } from '../engine/school';
+  import { STAGES, stageFor, type SchoolKind } from '../engine/school';
   import SchoolGame from './SchoolGame.svelte';
+  import ParentArea from './ParentArea.svelte';
   import { createWorld, sampleWorld, type SizeName } from '../world/world';
   import ElementIcon from './ElementIcon.svelte';
   import FindusFace from './FindusFace.svelte';
@@ -22,6 +23,7 @@
   let sharing: WorldMap | null = $state(null);
   let receiving = $state(false);
   let schoolMenu = $state(false);
+  let parents = $state(false);
   let school: SchoolKind | null = $state(null);
   /** Nach jeder Runde neu mischen */
   let schoolRun = $state(0);
@@ -47,6 +49,7 @@
     </div>
     <button class="pill albumbtn" onclick={() => (schoolMenu = true)}>📚 Lesen & Rechnen</button>
     <button class="pill albumbtn" onclick={() => (album = true)}>📒 Album</button>
+    <button class="pill albumbtn" onclick={() => (parents = true)}>👪 Eltern</button>
     <button class="pill albumbtn" onclick={() => (receiving = true)}>📥 Welt empfangen</button>
     <span class="pill progress" title="Gelöste Rätsel">
       🦴 {store.total} {store.total === 1 ? 'Rätsel' : 'Rätsel'} gelöst
@@ -108,25 +111,26 @@
     <div class="dialog" role="dialog" aria-label="Lesen und Rechnen">
       <div class="box">
         <h2>Was möchtest du üben?</h2>
-        <div class="sizes two">
-          {#each [['lesen', '📖 Lesen'], ['rechnen', '🔢 Rechnen']] as [k, name]}
+        <div class="sizes">
+          {#each [['lesen', '📖 Lesen'], ['vorlesen', '🗣️ Vorlesen'], ['rechnen', '🔢 Rechnen']] as [k, name]}
             {@const kind = k as SchoolKind}
             <button onclick={() => { school = kind; schoolMenu = false; schoolRun++; }}>
-              <b>{name}</b><span>Stufe {stageFor(store.school[kind]) + 1} von {STAGE_COUNT}: {STAGES[kind][stageFor(store.school[kind])]}</span>
+              <b>{name}</b><span>Stufe {stageFor(store.school[kind], kind) + 1} von {STAGES[kind].length}: {STAGES[kind][stageFor(store.school[kind], kind)]}</span>
             </button>
           {/each}
         </div>
-        <p class="note">Lesen und Rechnen kommen auch beim Spielen: jedes dritte <b class="q">?</b> ist eine Lese- oder Rechenrunde.</p>
+        <p class="note">Lesen und Rechnen kommen auch beim Spielen: jedes dritte <b class="q">?</b> ist eine Lese-, Vorlese- oder Rechenrunde. Beim Vorlesen hört ein Erwachsener zu und tippt auf „Richtig“.</p>
         <button class="link" onclick={() => (schoolMenu = false)}>Schließen</button>
       </div>
     </div>
   {/if}
   {#if school}
     {#key schoolRun}
-      <SchoolGame kind={school} wins={store.school[school]} doneLabel="Fertig" ondone={(stars) => { schoolWin(school!, stars); school = null; schoolMenu = true; }} />
+      <SchoolGame kind={school} wins={store.school[school]} letters={store.letters} doneLabel="Fertig" ondone={(stars) => { schoolWin(school!, stars); school = null; schoolMenu = true; }} />
     {/key}
   {/if}
   {#if album}<Album onclose={() => (album = false)} />{/if}
+  {#if parents}<ParentArea onclose={() => (parents = false)} />{/if}
   {#if sharing}<ShareDialog world={sharing} onclose={() => (sharing = null)} />{/if}
   {#if receiving}<ReceiveDialog onclose={() => (receiving = false)} onopen={(id) => { receiving = false; onwalk(id); }} />{/if}
 </main>
@@ -269,12 +273,6 @@
     flex-direction: column;
     gap: 6px;
     font-size: 22px;
-  }
-  .sizes.two {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .sizes.two b {
-    font-size: 30px;
   }
   .note {
     font-size: 15px;

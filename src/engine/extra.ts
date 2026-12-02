@@ -62,7 +62,7 @@ export function makeCount(level: number, rnd: () => number, rounds = 3): CountRo
   const kinds = ['C', 'O', 'J', 'X'] as const;
   return Array.from({ length: rounds }, () => {
     const ask = kinds[between(0, 3, rnd)];
-    const [one, many] = ANIMAL_NAMES[ask];
+    const many = ANIMAL_NAMES[ask][1];
     let things: CountRound['things'] = [];
     let answer: number;
     let question: string;
@@ -74,7 +74,8 @@ export function makeCount(level: number, rnd: () => number, rounds = 3): CountRo
       answer = a + b;
       plus = true;
       things = [...Array.from({ length: a }, () => ({ kind: ask, group: 0 as const })), ...Array.from({ length: b }, () => ({ kind: ask, group: 1 as const }))];
-      question = `${a} ${a === 1 ? one : many} sind auf der Wiese. ${b} kommen dazu. Wie viele sind es jetzt?`;
+      // Keine Textaufgabe: über dem Bild steht nur die Rechnung
+      question = `${a} + ${b} =`;
     } else {
       answer = level === 0 ? between(2, 5, rnd) : level === 1 ? between(3, 8, rnd) : between(4, 10, rnd);
       things = Array.from({ length: answer }, () => ({ kind: ask, group: 0 as const }));

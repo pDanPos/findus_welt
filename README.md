@@ -33,15 +33,21 @@ Funkis Welten, bei dem Findus Knochen ausgräbt. Die Rätsel werden Schritt für
 - **Neue Mini-Games:** Ab dem dritten gelösten Rätsel ist jedes dritte „?“ etwas anderes: **Memory**,
   **Spuren lesen** (wessen Abdrücke sind das?) oder **Zählen** (später mit anderen Tieren dazwischen
   und mit Plus-Aufgaben). Sie werden mit der Zahl der gelösten Rätsel schwerer.
-- **Lesen und Rechnen für die erste Klasse:** Jedes dritte „?“ ist abwechselnd eine Lese- oder Rechenrunde
-  (4 Aufgaben), dazu gibt es „📚 Lesen & Rechnen“ auf der Startseite zum Üben. Je sechs Stufen; wer eine
+- **Lesen, Vorlesen und Rechnen für die erste Klasse:** Jedes dritte „?“ ist der Reihe nach eine Lese-,
+  Rechen- oder Vorlese-Runde, dazu gibt es „📚 Lesen & Rechnen“ auf der Startseite zum Üben. Wer eine
   Runde mit mindestens zwei Sternen schafft, sammelt einen Punkt, zwei Punkte heben auf die nächste Stufe.
-  Ganz oben mischen sich die drei schwersten Stufen. Die Aufgaben werden jedes Mal neu gemischt.
-  - *Lesen:* Anfangsbuchstaben, Silben klatschen, fehlende Silbe lesen, Wort zum Bild, Bild zum Wort
-    (Findus liest das Wort nicht vor), kurze Sätze lesen („Stimmt das?“).
-  - *Rechnen:* Mengen im Zehnerfeld, Plus und Minus bis 10 mit Bildern, Rechnen bis 10 mit Zahlen und
-    Ergänzen bis 10, Zahlen bis 20 (Nachbarzahlen, Zwanzigerfeld, ohne Übergang), Plus und Minus bis 20
-    mit Zehnerübergang. Nach zwei Fehlversuchen gibt Findus einen Tipp.
+  Ganz oben mischen sich die schwersten Stufen. Die Aufgaben werden jedes Mal neu erzeugt.
+  - *Lesen (6 Stufen):* Anfangsbuchstaben, Silben klatschen, fehlende Silbe lesen, Wort zum Bild, Bild zum
+    Wort (Findus liest das Wort nicht vor), kurze Sätze lesen („Stimmt das?“).
+  - *Vorlesen (3 Stufen):* Silben mit 2 Buchstaben (Ma, le), kurze Wörter (Oma, Mal), Wörter mit Silben in
+    Blau und Rot (Ma-ma). Das Kind liest laut, ein Erwachsener tippt „Richtig“ oder „Nochmal“ (dann liest
+    Findus vor). Das Kind darf auch selbst tippen; nichts wird gesperrt.
+  - *Rechnen (6 Stufen):* Zehnerfeld, Plus und Minus bis 10 mit Tieren, Rechnen und Ergänzen bis 10,
+    Zahlen bis 20, Plus und Minus bis 20 mit Zehnerübergang. Keine Textaufgaben: über dem Bild steht nur
+    die Rechnung („7 + 2 =“), darunter drei Antworten. Nach zwei Fehlversuchen gibt Findus einen Tipp.
+- **Elternbereich** (👪 auf der Startseite, mit einer Malaufgabe gesichert): im ABC anhaken, welche
+  Buchstaben das Kind schon kennt. Lesen und Vorlesen üben dann nur damit (z. B. M und A: Ma, ma, am,
+  Mama). Dazu lassen sich die Stufen direkt einstellen.
 - **Album** (📒 auf der Startseite und im Rundgang): Halsbänder und Hüte für Findus (Sennenhut,
   Blumenkranz, Funki-Fühler, Wintermütze, Krone) und 19 Sticker. Freigeschaltet wird durch Rätsel,
   Aufgaben vom Bauern, Funkis Lichter und Erlebnisse wie Pfützenspringen oder Schafe hüten.
