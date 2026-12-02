@@ -11,7 +11,7 @@ export interface AlbumState {
   solved: string[];
   helped: number;
   sparks: number;
-  /** Erlebnisse: herd, splash, night, snow, memory, tracks, count */
+  /** Erlebnisse: herd, splash, night, snow, memory, tracks, count, lesen, rechnen */
   flags: string[];
 }
 
@@ -73,6 +73,8 @@ export const STICKERS: AlbumItem[] = [
   { id: 's-memory', kind: 'sticker', name: 'Memory-Meister', emoji: '🃏', hint: 'Ein Memory schaffen', has: (s) => s.flags.includes('memory') },
   { id: 's-spuren', kind: 'sticker', name: 'Spurenleser', emoji: '🐾', hint: 'Eine Spur richtig lesen', has: (s) => s.flags.includes('tracks') },
   { id: 's-zaehlen', kind: 'sticker', name: 'Rechenprofi', emoji: '🔢', hint: 'Eine Zählaufgabe lösen', has: (s) => s.flags.includes('count') },
+  { id: 's-lesen', kind: 'sticker', name: 'Leseratte', emoji: '📖', hint: 'Eine Leserunde schaffen', has: (s) => s.flags.includes('lesen') },
+  { id: 's-rechnen', kind: 'sticker', name: 'Rechenkünstler', emoji: '➕', hint: 'Eine Rechenrunde schaffen', has: (s) => s.flags.includes('rechnen') },
   { id: 's-sammler', kind: 'sticker', name: 'Knochensammler', emoji: '🏆', hint: '50 Rätsel lösen', has: total(50) },
 ];
 
