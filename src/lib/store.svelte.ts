@@ -1,5 +1,6 @@
 import { sampleWorld, sanitize, type WorldMap } from '../world/world';
 import type { DayTime, Weather } from '../three/atmosphere';
+import type { SchoolKind } from '../engine/school';
 import { fresh, unlockedIds, type AlbumItem, type AlbumState } from './album';
 
 /** Alles, was Findus Welt sich merkt (im Browser, localStorage) */
@@ -27,6 +28,8 @@ interface Saved {
   seen: string[];
   /** Wie viele „?“ schon geöffnet wurden (für die Abwechslung der Mini-Games) */
   questions: number;
+  /** Lesen und Rechnen: gute Runden (mind. 2 Sterne), daraus ergibt sich die Stufe */
+  school: { lesen: number; rechnen: number };
 }
 
 const KEY = 'findus-welt.v1';
@@ -55,9 +58,13 @@ function load(): Saved {
       },
       seen: Array.isArray(data?.seen) ? data.seen : [],
       questions: Number.isFinite(data?.questions) ? data.questions : 0,
+      school: {
+        lesen: Number.isFinite(data?.school?.lesen) ? data.school.lesen : 0,
+        rechnen: Number.isFinite(data?.school?.rechnen) ? data.school.rechnen : 0,
+      },
     };
   } catch {
-    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0, time: 'tag', weather: 'sonne', helped: 0, sparks: 0, flags: [], outfit: { collar: 'collar-rot', hat: 'hat-ohne' }, seen: [], questions: 0 };
+    return { worlds: [sampleWorld()], stars: {}, voice: true, total: 0, time: 'tag', weather: 'sonne', helped: 0, sparks: 0, flags: [], outfit: { collar: 'collar-rot', hat: 'hat-ohne' }, seen: [], questions: 0, school: { lesen: 0, rechnen: 0 } };
   }
 }
 
@@ -117,4 +124,13 @@ export function announce(): AlbumItem[] {
     save();
   }
   return items;
+}
+
+/** Lesen oder Rechnen geschafft: zählt als gelöstes Rätsel, ab 2 Sternen geht es Richtung nächste Stufe */
+export function schoolWin(kind: SchoolKind, stars: number) {
+  if (stars <= 0) return;
+  store.total += 1;
+  if (stars >= 2) store.school[kind] += 1;
+  if (!store.flags.includes(kind)) store.flags = [...store.flags, kind];
+  save();
 }
