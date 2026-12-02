@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ALL_LEVELS, tierOf } from '../engine/levels';
-  import { nextLevel } from '../engine/progression';
+  import { ALL_LEVELS } from '../engine/levels';
+  import { nextLevel, tierFor } from '../engine/progression';
+  import { genIndex } from '../engine/generator';
   import type { LevelDef } from '../engine/types';
   import { sound } from '../lib/sound';
   import { announce, flag, schoolWin, solve, solvedIds, store, save } from '../lib/store.svelte';
@@ -77,7 +78,7 @@
     // Jedes dritte „?“ ist Lesen oder Rechnen für die erste Klasse (abwechselnd)
     else if (store.questions % 3 === 1) school = store.questions % 6 === 1 ? 'lesen' : 'rechnen';
     else if (solvedIds().length >= 3 && store.questions % 3 === 0) extra = EXTRA_KINDS[(store.questions / 3) % EXTRA_KINDS.length];
-    else level = nextLevel(solvedIds(), store.last);
+    else level = nextLevel(solvedIds());
   }
   function talk(who: 'S' | 'f', text: string) {
     bubble = { who, text };
@@ -165,7 +166,7 @@
   let dragging = $state(false);
   let base: HTMLDivElement | undefined = $state();
   let solved = $derived(ALL_LEVELS.filter((l) => store.stars[l.id]).length);
-  let upcoming = $derived(nextLevel(Object.keys(store.stars), store.last, () => 0));
+  let upcoming = $derived(nextLevel(Object.keys(store.stars)));
 
   onMount(() => {
     try {
@@ -323,7 +324,7 @@
   function done(stars: number) {
     const won = (!!level || !!extra || !!school) && stars > 0;
     if (school) schoolWin(school, stars);
-    const own = !!level && !tierOf(level.id);
+    const own = !!level && !tierFor(level.id);
     if (own) {
       if (stars > 0) store.total += 1;
       save();
@@ -366,7 +367,7 @@
     <button class="round" onclick={onhome} aria-label="Zur Startseite"><Icon name="home" /></button>
     <button class="round" onclick={() => onedit(world.id)} aria-label="Welt umbauen"><Icon name="hammer" /></button>
     <span class="pill" title="Gelöste Rätsel">🦴 {store.total}{#if solved < ALL_LEVELS.length}<small class="of">&nbsp;· {solved}/{ALL_LEVELS.length}</small>{/if}</span>
-    <span class="pill tier" style="--c:{tierOf(upcoming.id)!.color}">{solved < ALL_LEVELS.length ? `Nächstes Rätsel: ${tierOf(upcoming.id)!.name}` : `Bonus-Rätsel: ${tierOf(upcoming.id)!.name}`}</span>
+    <span class="pill tier" style="--c:{tierFor(upcoming.id)!.color}">{solved < ALL_LEVELS.length ? `Nächstes Rätsel: ${tierFor(upcoming.id)!.name}` : `Neues Rätsel ${ALL_LEVELS.length + genIndex(upcoming.id)}`}</span>
     <button class="round sky album" onclick={() => { album = true; stickUp(); }} aria-label="Album">📒</button>
     <button class="round sky" onclick={nextTime} aria-label="Tageszeit: {timeNow.name}">{timeNow.icon}</button>
     <button class="round sky" onclick={nextWeather} aria-label="Wetter: {weatherNow.name}">{weatherNow.icon}</button>
